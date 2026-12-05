@@ -15,9 +15,21 @@ Add a line whenever a decision changes. Newest at the bottom.
 - Q: 0.7 to 2, 2-bit selectable divider (Q = 1 / (3k)).
 - Active-RC, 2000 ohm/sq poly resistors for the two integrator resistors.
 
-## Op-amp targets (first pass)
-- DC gain >= 60 dB, GBW >= 5 MHz in the worst corner, phase margin about 60 degrees.
-- Model check (model/biquad_model.py): Q error about 3.7 % worst case at 20 kHz, Q = 2.
+## Op-amp (updated after device characterisation)
+- Topology: two-stage Miller, NMOS input pair, PMOS mirror load, PMOS common-source second stage.
+- Why NMOS input: measured |Vsg| of the sky130 pfet is about 1.0-1.14 V in moderate inversion,
+  so a PMOS pair cannot take VCM = 0.9 V. NMOS pair needs a gate of at least about 0.8 V.
+  Check the input range in simulation; raise VCM to 1.0 V if the margin is too small.
+- Targets: DC gain >= 65 dB, GBW >= 5 MHz worst corner (about 8 MHz typical),
+  phase margin about 60 deg, load about 12 pF (integrator capacitor plus parasitics).
+- Starting point: Cc = 2 pF, input pair L = 1 um, about 5 uA per side, output stage about 130 uA.
+- Summing resistors are a free parameter (100 kohm to 1 Mohm): larger = lighter op-amp load,
+  slightly more noise.
+- Device data: analog/sim/charz/results_tt.txt (typical corner, Vds = 0.9 V).
+
+## Verification log
+- Python model matches ngspice (behavioural op-amps) to 5 digits:
+  f0 4982.6 Hz, Q 1.003 at A0 = 1000, GBW = 5 MHz, nominal f0 = 5 kHz, Q = 1.
 
 ## Digital
 - SPI mode 0, 16-bit frame (R/W, 7-bit address, 8-bit data), shift register clocked by sck,
