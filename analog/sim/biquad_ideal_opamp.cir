@@ -1,0 +1,65 @@
+* KHN state-variable biquad with behavioural op-amps (no transistors yet)
+* f0 = 5 kHz, Q = 1 :  R*C = 1/(2*pi*5k), C = 10 pF -> R = 3.1831 Meg
+* All signals are relative to VCM = 0.9 V.
+* Placeholders @A0@ and @GBW@ are filled in by run_biquad_sim.sh.
+
+* --- behavioural op-amp: gain A0, single pole at GBW/A0 --------------------
+.subckt opamp inp inn out params: a0=1e6 gbw=1e12
+E1  n1  0   inp inn  {a0}
+R1  n1  n2  1k
+C1  n2  0   {1/(2*3.14159265*1000*gbw/a0)}
+E2  out 0   n2  0    1
+.ends opamp
+
+.param A0val=@A0@
+.param GBWval=@GBW@
+.param Rint=3.1831Meg
+.param Cint=10p
+.param Rs=100k
+
+Vcm  vcm 0 0.9
+Vin  in  0 DC 0.9 AC 1
+
+* summer: inputs Vin, Vlp, and its own output Vhp, each through Rs
+Rsin  in  sm  {Rs}
+Rslp  lp  sm  {Rs}
+Rsfb  hp  sm  {Rs}
+* Q divider: Vbp -> 200k -> (+ input) -> 100k -> VCM   (k = 1/3, Q = 1)
+Rqa   bp  sp  200k
+Rqb   sp  vcm 100k
+Xsum  sp sm hp opamp a0={A0val} gbw={GBWval}
+
+* integrator 1: Vhp -> Vbp
+Ri1   hp  i1m {Rint}
+Ci1   i1m bp  {Cint}
+Xi1   vcm i1m bp opamp a0={A0val} gbw={GBWval}
+
+* integrator 2: Vbp -> Vlp
+Ri2   bp  i2m {Rint}
+Ci2   i2m lp  {Cint}
+Xi2   vcm i2m lp opamp a0={A0val} gbw={GBWval}
+
+* notch: Vn = -(Vhp + Vlp)
+Rn1   hp  nm  {Rs}
+Rn2   lp  nm  {Rs}
+Rnf   notch nm {Rs}
+Xn    vcm nm notch opamp a0={A0val} gbw={GBWval}
+
+.control
+  ac dec 400 100 200k
+  meas ac f0_meas  when vp(bp)=0
+  meas ac q_meas   find vm(bp) when vp(bp)=0
+  meas ac lp_dc    find vm(lp) at=100
+  meas ac hp_hf    find vm(hp) at=200k
+  meas ac notch_min min vm(notch)
+  let notch_db = 20*log10(notch_min)
+  echo ""
+  echo "---- results ------------------------------------"
+  echo "f0 (band-pass phase = 0)   = $&f0_meas Hz     (design 5000)"
+  echo "Q  (band-pass peak gain)   = $&q_meas          (design 1)"
+  echo "low-pass gain at 100 Hz    = $&lp_dc          (expect about 1)"
+  echo "high-pass gain at 200 kHz  = $&hp_hf          (expect about 1)"
+  echo "notch minimum              = $&notch_db dB    (limited by sweep resolution)"
+  write biquad_ac.raw v(hp) v(bp) v(lp) v(notch)
+.endc
+.end
