@@ -1,0 +1,23 @@
+{
+  "DESIGN_NAME": "top",
+  "VERILOG_FILES": ["dir::src/top.v"],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 20,
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [0, 0, 500, 500],
+  "MACROS": {
+    "dummy_macro": {
+      "gds":  ["dir::../macro/dummy_macro.gds"],
+      "lef":  ["dir::../macro/dummy_macro.lef"],
+      "lib":  { "*": "dir::../macro/dummy_macro.lib" },
+      "vh":   ["dir::../macro/dummy_macro.v"],
+      "spice": ["dir::../macro/dummy_macro_schematic.spice"],
+      "instances": {
+        "u_macro": { "location": [150, 150], "orientation": "N" }
+      }
+    }
+  },
+  "PDN_MACRO_CONNECTIONS": ["u_macro VPWR VGND VDDA VSSA"],
+  "FP_MACRO_HORIZONTAL_HALO": 10,
+  "FP_MACRO_VERTICAL_HALO": 10
+}

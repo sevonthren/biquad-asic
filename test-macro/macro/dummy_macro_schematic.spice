@@ -1,0 +1,15 @@
+* dummy_macro - test block for the mixed-signal flow (sky130, 1.8 V)
+*
+* ctrl = 1  ->  switch is OFF, aout follows ain through the resistor
+* ctrl = 0  ->  switch is ON,  aout is pulled toward VSSA
+*
+* This same file is the "schematic" side of LVS. Keep pin order and names!
+.subckt dummy_macro VDDA VSSA ain aout ctrl
+* inverter: ctrl -> ctrl_n   (uses VDDA/VSSA so the power pins are really used)
+XMP ctrl_n ctrl VDDA VDDA sky130_fd_pr__pfet_01v8 w=2 l=0.15
+XMN ctrl_n ctrl VSSA VSSA sky130_fd_pr__nfet_01v8 w=1 l=0.15
+* shunt switch: pulls aout to VSSA when ctrl_n is high
+XMS aout ctrl_n VSSA VSSA sky130_fd_pr__nfet_01v8 w=2 l=0.15
+* series resistor ain -> aout (3rd terminal is the bulk/substrate)
+XR1 ain aout VSSA sky130_fd_pr__res_high_po_1p41 w=1.41 l=10
+.ends dummy_macro

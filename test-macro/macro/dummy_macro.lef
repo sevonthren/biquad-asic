@@ -1,0 +1,69 @@
+VERSION 5.7 ;
+  NOWIREEXTENSIONATPIN ON ;
+  DIVIDERCHAR "/" ;
+  BUSBITCHARS "[]" ;
+MACRO dummy_macro
+  CLASS BLOCK ;
+  FOREIGN dummy_macro ;
+  ORIGIN 0.000 0.000 ;
+  SIZE 200.000 BY 200.000 ;
+  PIN VSSA
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER met4 ;
+        RECT 40.000 2.000 43.000 198.000 ;
+    END
+  END VSSA
+  PIN VDDA
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER met4 ;
+        RECT 157.000 2.000 160.000 198.000 ;
+    END
+  END VDDA
+  PIN ctrl
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.450000 ;
+    PORT
+      LAYER met3 ;
+        RECT 0.000 59.680 1.000 60.680 ;
+    END
+  END ctrl
+  PIN ain
+    DIRECTION INOUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER met3 ;
+        RECT 0.000 119.620 1.000 120.620 ;
+    END
+  END ain
+  PIN aout
+    DIRECTION INOUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.580000 ;
+    PORT
+      LAYER met3 ;
+        RECT 199.000 119.620 200.000 120.620 ;
+    END
+  END aout
+  OBS
+      LAYER nwell ;
+        RECT 54.735 29.735 102.805 115.555 ;
+      LAYER li1 ;
+        RECT 54.915 29.915 102.625 115.375 ;
+      LAYER met1 ;
+        RECT 40.300 25.900 157.900 114.695 ;
+      LAYER met2 ;
+        RECT 40.300 25.900 158.600 120.420 ;
+      LAYER met3 ;
+        RECT 1.400 119.220 198.600 120.420 ;
+        RECT 1.000 61.080 199.000 119.220 ;
+        RECT 1.400 59.280 199.000 61.080 ;
+        RECT 1.000 25.900 199.000 59.280 ;
+  END
+END dummy_macro
+END LIBRARY
+

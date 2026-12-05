@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Simulation output (regenerate with the run scripts)
+**/sim/out/
+*.raw
+
+# Magic scratch / extraction files (derived)
+**/mag/*.ext
+**/mag/*.nodes
+**/mag/*.sim
+**/mag/*.res.ext
+**/mag/*.spice
+
+# Verification scratch
+**/drc_flat/
+**/lvs/
+drc_report.txt
+
+# LanEx / LibreLane run output (large)
+**/runs/
+**/glui-*/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Never commit secrets
+*.pem
+*.key
+.env
