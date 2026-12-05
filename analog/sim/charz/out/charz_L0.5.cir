@@ -1,0 +1,32 @@
+* gm/Id characterisation of sky130 1.8 V transistors (typical corner)
+* Filled in by run_charz.sh:  /usr/local/share/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice  0.5  10
+.lib /usr/local/share/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+
+Vdd   vdd 0 1.8
+* NMOS: drain at 0.9 V, source/bulk at 0, sweep the gate
+Vdn   dn  0 0.9
+Vgn   gn  0 0
+Xmn   dn gn 0 0 sky130_fd_pr__nfet_01v8 L=0.5 W=10
+* PMOS: drain at 0.9 V, source/bulk at 1.8 V, sweep the gate downward
+Vdp   dp  0 0.9
+Vgp   gp  0 1.8
+Xmp   dp gp vdd vdd sky130_fd_pr__pfet_01v8 L=0.5 W=10
+
+.control
+  save @m.xmn.msky130_fd_pr__nfet_01v8[id] @m.xmn.msky130_fd_pr__nfet_01v8[gm] @m.xmn.msky130_fd_pr__nfet_01v8[gds]
+  save @m.xmp.msky130_fd_pr__pfet_01v8[id] @m.xmp.msky130_fd_pr__pfet_01v8[gm] @m.xmp.msky130_fd_pr__pfet_01v8[gds]
+  save v(gn) v(gp)
+
+  dc Vgn 0 1.8 0.005
+  let idn  = abs(@m.xmn.msky130_fd_pr__nfet_01v8[id])
+  let gmn  = abs(@m.xmn.msky130_fd_pr__nfet_01v8[gm])
+  let gdsn = abs(@m.xmn.msky130_fd_pr__nfet_01v8[gds])
+  wrdata char_n_L0.5.txt idn gmn gdsn
+
+  dc Vgp 1.8 0.0 -0.005
+  let idp  = abs(@m.xmp.msky130_fd_pr__pfet_01v8[id])
+  let gmp  = abs(@m.xmp.msky130_fd_pr__pfet_01v8[gm])
+  let gdsp = abs(@m.xmp.msky130_fd_pr__pfet_01v8[gds])
+  wrdata char_p_L0.5.txt idp gmp gdsp
+.endc
+.end

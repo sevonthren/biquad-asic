@@ -1,0 +1,36 @@
+NMOS sky130_fd_pr__nfet_01v8, L = 0.5 um, Vds = 0.9 V
+   gm/Id =  8: |Vgs| 0.840 V   Id/W  14.891 uA/um   gm/gds   80.6   Vdsat~0.252 V
+   gm/Id = 12: |Vgs| 0.755 V   Id/W   6.491 uA/um   gm/gds  105.1   Vdsat~0.167 V
+   gm/Id = 16: |Vgs| 0.695 V   Id/W   2.821 uA/um   gm/gds  118.7   Vdsat~0.125 V
+   gm/Id = 20: |Vgs| 0.630 V   Id/W   0.869 uA/um   gm/gds  120.3   Vdsat~0.099 V
+
+NMOS sky130_fd_pr__nfet_01v8, L = 1 um, Vds = 0.9 V
+   gm/Id =  8: |Vgs| 0.810 V   Id/W   7.450 uA/um   gm/gds  151.3   Vdsat~0.249 V
+   gm/Id = 12: |Vgs| 0.725 V   Id/W   3.228 uA/um   gm/gds  194.0   Vdsat~0.167 V
+   gm/Id = 16: |Vgs| 0.665 V   Id/W   1.398 uA/um   gm/gds  213.3   Vdsat~0.125 V
+   gm/Id = 20: |Vgs| 0.605 V   Id/W   0.472 uA/um   gm/gds  206.7   Vdsat~0.100 V
+
+NMOS sky130_fd_pr__nfet_01v8, L = 2 um, Vds = 0.9 V
+   gm/Id =  8: |Vgs| 0.790 V   Id/W   3.779 uA/um   gm/gds  172.8   Vdsat~0.249 V
+   gm/Id = 12: |Vgs| 0.705 V   Id/W   1.631 uA/um   gm/gds  210.9   Vdsat~0.165 V
+   gm/Id = 16: |Vgs| 0.650 V   Id/W   0.759 uA/um   gm/gds  222.5   Vdsat~0.126 V
+   gm/Id = 20: |Vgs| 0.590 V   Id/W   0.258 uA/um   gm/gds  208.7   Vdsat~0.100 V
+
+PMOS sky130_fd_pr__pfet_01v8, L = 0.5 um, Vds = 0.9 V
+   gm/Id =  8: |Vgs| 1.205 V   Id/W   3.951 uA/um   gm/gds   95.9   Vdsat~0.252 V
+   gm/Id = 12: |Vgs| 1.095 V   Id/W   1.339 uA/um   gm/gds  128.1   Vdsat~0.166 V
+   gm/Id = 16: |Vgs| 1.000 V   Id/W   0.349 uA/um   gm/gds  147.9   Vdsat~0.125 V
+   gm/Id = 20: |Vgs| 0.755 V   Id/W   0.005 uA/um   gm/gds  157.2   Vdsat~0.100 V
+
+PMOS sky130_fd_pr__pfet_01v8, L = 1 um, Vds = 0.9 V
+   gm/Id =  8: |Vgs| 1.240 V   Id/W   1.935 uA/um   gm/gds  250.7   Vdsat~0.248 V
+   gm/Id = 12: |Vgs| 1.135 V   Id/W   0.684 uA/um   gm/gds  373.5   Vdsat~0.166 V
+   gm/Id = 16: |Vgs| 1.040 V   Id/W   0.179 uA/um   gm/gds  463.4   Vdsat~0.125 V
+   gm/Id = 20: |Vgs| 0.805 V   Id/W   0.003 uA/um   gm/gds  478.3   Vdsat~0.100 V
+
+PMOS sky130_fd_pr__pfet_01v8, L = 2 um, Vds = 0.9 V
+   gm/Id =  8: |Vgs| 1.260 V   Id/W   0.965 uA/um   gm/gds  573.5   Vdsat~0.249 V
+   gm/Id = 12: |Vgs| 1.155 V   Id/W   0.342 uA/um   gm/gds  844.3   Vdsat~0.167 V
+   gm/Id = 16: |Vgs| 1.065 V   Id/W   0.096 uA/um   gm/gds 1003.8   Vdsat~0.125 V
+   gm/Id = 20: |Vgs| 0.805 V   Id/W   0.001 uA/um   gm/gds  923.7   Vdsat~0.100 V
+
