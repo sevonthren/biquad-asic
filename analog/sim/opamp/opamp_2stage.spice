@@ -1,0 +1,33 @@
+* Two-stage Miller op-amp, sky130 1.8 V devices. First-pass sizing from the gm/Id tables.
+*   Stage 1: M1/M2 NMOS pair, M3/M4 PMOS mirror, M5 NMOS tail
+*   Stage 2: M6 PMOS common-source (10 parallel copies), M7 NMOS sink (5 parallel copies)
+*   Cc (with Rz) between the stage-1 output (b) and the output
+*   Bias: Ibias into diode-connected M8, mirrored into M5 and M7
+* inp = non-inverting input (M2 gate), inn = inverting input (M1 gate)
+* Parallel copies are used instead of mult=, because mult= was not applied by the models.
+.subckt opamp2 inp inn out vdd vss params: w1=12 l1=1 w3=8 l3=1 w5=5 l5=1 w6=10 l6=0.5 w7=13 l7=1 w8=5 l8=1 cc=2p rz=1k ib=10u
+XM1 a    inn  tail vss sky130_fd_pr__nfet_01v8 W={w1} L={l1}
+XM2 b    inp  tail vss sky130_fd_pr__nfet_01v8 W={w1} L={l1}
+XM3 a    a    vdd  vdd sky130_fd_pr__pfet_01v8 W={w3} L={l3}
+XM4 b    a    vdd  vdd sky130_fd_pr__pfet_01v8 W={w3} L={l3}
+XM5 tail nb   vss  vss sky130_fd_pr__nfet_01v8 W={w5} L={l5}
+XM6a out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6b out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6c out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6d out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6e out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6f out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6g out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6h out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6i out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM6j out  b    vdd  vdd sky130_fd_pr__pfet_01v8 W={w6} L={l6}
+XM7a out  nb   vss  vss sky130_fd_pr__nfet_01v8 W={w7} L={l7}
+XM7b out  nb   vss  vss sky130_fd_pr__nfet_01v8 W={w7} L={l7}
+XM7c out  nb   vss  vss sky130_fd_pr__nfet_01v8 W={w7} L={l7}
+XM7d out  nb   vss  vss sky130_fd_pr__nfet_01v8 W={w7} L={l7}
+XM7e out  nb   vss  vss sky130_fd_pr__nfet_01v8 W={w7} L={l7}
+XM8 nb   nb   vss  vss sky130_fd_pr__nfet_01v8 W={w8} L={l8}
+Rz  b    z    {rz}
+Cc  z    out  {cc}
+Ibias vdd nb  {ib}
+.ends opamp2

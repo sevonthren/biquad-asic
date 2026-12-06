@@ -1,0 +1,29 @@
+* Open-loop gain / GBW / phase margin of opamp2 at one process/temperature/supply point.
+* Placeholders filled in by run_corners.sh: /usr/local/share/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice /home/gowkatme/biquad-asic/analog/sim/opamp/opamp_2stage.spice ss -40 1.98
+.lib /usr/local/share/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice ss
+.include /home/gowkatme/biquad-asic/analog/sim/opamp/opamp_2stage.spice
+.temp -40
+
+Vdd  vdd 0 1.98
+Vcm  vcm 0 0.9
+Vp   inp 0 DC 0.9 AC 1
+Xop  inp inn out vdd 0 opamp2
+Lfb  out inn 1G
+Cg   inn 0 1G
+Cl   out 0 12p
+Rl   out vcm 100k
+
+.control
+  op
+  print v(out)
+  set units=degrees
+  ac dec 50 0.1 1G
+  meas ac a0_db find vdb(out) at=1
+  meas ac gbw_hz when vdb(out)=0
+  meas ac ph_at_gbw find vp(out) when vdb(out)=0
+  let pm_deg = 180 + ph_at_gbw
+  echo "DC gain (at 1 Hz)   = $&a0_db dB"
+  echo "GBW                 = $&gbw_hz Hz"
+  echo "Phase margin        = $&pm_deg deg"
+.endc
+.end

@@ -1,0 +1,28 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * open-loop gain / gbw / phase margin of opamp2 at one process/temperature/supply point.
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+
+No. of Data Rows : 1
+v(out) = 9.000924e-01
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+
+No. of Data Rows : 501
+a0_db               =  7.661010e+01
+gbw_hz              =  7.088336e+06
+ph_at_gbw           =  -1.090393e+02
+DC gain (at 1 Hz)   = 76.6101 dB
+GBW                 = 7.08834E+06 Hz
+Phase margin        = 70.9607 deg
+Note: Simulation executed from .control section 
