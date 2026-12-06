@@ -1,0 +1,51 @@
+* KHN biquad built from the transistor-level op-amp (opamp2). Typical corner.
+* Placeholders (filled by run_biquad_opamp.sh):
+*   @MODELS@ @OPAMP@ @R@ (integrator resistor) @QRA@ (Q divider top resistor)
+*   @FLO@ @F1@ @F2@ (frequencies for the measurements)
+.lib @MODELS@ tt
+.include @OPAMP@
+
+.param Rint=@R@
+.param Cint=10p
+.param Rs=100k
+
+Vdd  vdd 0 1.8
+Vcm  vcm 0 0.9
+Vin  in  0 DC 0.9 AC 1
+
+* summer (Vin, Vlp, own output Vhp) with the Q divider on its + input
+Rsin  in  sm  {Rs}
+Rslp  lp  sm  {Rs}
+Rsfb  hp  sm  {Rs}
+Rqa   bp  sp  @QRA@
+Rqb   sp  vcm 100k
+Xsum  sp  sm  hp  vdd 0 opamp2
+* integrator 1 (Vhp -> Vbp) and integrator 2 (Vbp -> Vlp)
+Ri1   hp  i1m {Rint}
+Ci1   i1m bp  {Cint}
+Xi1   vcm i1m bp  vdd 0 opamp2
+Ri2   bp  i2m {Rint}
+Ci2   i2m lp  {Cint}
+Xi2   vcm i2m lp  vdd 0 opamp2
+* notch: Vn = -(Vhp + Vlp)
+Rn1   hp  nm  {Rs}
+Rn2   lp  nm  {Rs}
+Rnf   notch nm {Rs}
+Xn    vcm nm  notch vdd 0 opamp2
+
+.nodeset v(hp)=0.9 v(bp)=0.9 v(lp)=0.9 v(notch)=0.9
+
+.control
+  ac dec 300 10 2meg
+  meas ac f0_meas  when vp(bp)=0
+  meas ac q_meas   find vm(bp) when vp(bp)=0
+  meas ac lp_lo    find vm(lp) at=@FLO@
+  echo "f0 = $&f0_meas"
+  echo "Q = $&q_meas"
+  echo "LPLO = $&lp_lo"
+  ac lin 4001 @F1@ @F2@
+  meas ac notch_min min vm(notch)
+  let notch_db = 20*log10(notch_min)
+  echo "NOTCHDB = $&notch_db"
+.endc
+.end

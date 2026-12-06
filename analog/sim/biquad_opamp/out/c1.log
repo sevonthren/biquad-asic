@@ -1,0 +1,29 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * khn biquad built from the transistor-level op-amp (opamp2). typical corner.
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+
+No. of Data Rows : 1591
+f0_meas             =  4.994564e+03
+q_meas              =  1.002735e+00
+lp_lo               =  1.000010e+00
+f0 = 4994.56
+Q = 1.00273
+LPLO = 1.00001
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+
+No. of Data Rows : 4001
+notch_min           =  1.015679e-03 at=  4.996000e+03
+NOTCHDB = -59.8649
+Note: Simulation executed from .control section 
