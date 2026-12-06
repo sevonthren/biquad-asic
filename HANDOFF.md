@@ -52,7 +52,7 @@ zip of it), then paste the opening message in section 14. Fill in the boxes mark
 | Tools | Magic 8.3.685 (`/usr/local/bin/magic`), ngspice 45.2, xschem, KLayout, Netgen (command **`netgen-lvs`**) |
 | PDK | `PDK_ROOT=/usr/local/share/pdk`, `PDK=sky130A` |
 | Magic launch | with `-rcfile $PDK_ROOT/sky130A/libs.tech/magic/sky130A.magicrc`; GUI `-d XR` works |
-| Repository | `~/biquad-asic` (Linux home, pushed to GitHub over SSH). **USER TO FILL: repo URL: ______** |
+| Repository | `~/biquad-asic` (Linux home, pushed to GitHub over SSH). https://github.com/sevonthren/biquad-asic |
 | Original macro project | `~/mstest` (copied into the repo under `test-macro/`) |
 | LanEx | GUI "cockpit"; projects at `/mnt/c/Users/kgowt/LanEx-Projects/` (the test project is `test-macro`) |
 
@@ -220,7 +220,7 @@ a `mult=` netlist and a `wrdata` path bug.
 ## 11. LanEx cockpit specifics (the new Claude cannot read these docs)
 
 - Macro form: "Add a macro" > Files tab: drop GDS, LEF (required), Liberty (for STA), SPICE/CDL (for
-  LVS); the module name is read from the LEF. The card shows Views (`gds lef lib vh spice`), instance
+  LVS) and .V for the VH; the module name is read from the LEF. The card shows Views (`gds lef lib vh spice`), instance
   names found in the RTL, and the power mapping.
 - Overlay (`.gui-macros.json`) uses LibreLane's `MACROS` format with keys `gds`, `lef`, `lib`
   (`{"*": [..]}`), `spice`, `vh`, `instances` (`{"u_macro": {"location": [x, y], "orientation": "N"}}`)
@@ -229,9 +229,6 @@ a `mult=` netlist and a `wrdata` path bug.
   location. Keep-out default 10 um.
 - Project config used for the test: `DESIGN_NAME top`, `CLOCK_PORT clk`, `CLOCK_PERIOD 10`,
   `FP_SIZING absolute`, `DIE_AREA [0,0,500,500]`, `PL_TARGET_DENSITY_PCT 55`.
-- **USER TO FILL (paste): the final overlay JSON and the project config; also whether the `vh` view
-  ended up accepted through the form (it ran clean afterwards, but the exact fix was not confirmed in
-  the chat).**
 - Checks shown in the cockpit: Magic DRC, KLayout DRC (257 rules), router DRC, Netgen LVS, XOR,
   Verilator lint. It carries the warning "not a sign-off tool".
 
@@ -274,7 +271,7 @@ Then op-amp robustness (section 9, item 1). Suggested first deliverable, a testb
 > I'm continuing a project from another Claude chat; the attached HANDOFF.md has everything. It's a
 > beginner-level mixed-signal chip project: an SPI-controlled KHN biquad (LP/HP/BP/notch, 1-20 kHz)
 > in sky130A, no shuttle, using ngspice, xschem, Magic, Netgen and the LanEx flow, with the repository
-> at <REPO URL>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
+> at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The transistor-level biquad matches the Python model, so the
 > next step is the op-amp input-range / output-swing tests (section 13). Keep explaining the
 > reasoning, and tell me clearly when something you give me is untested.
