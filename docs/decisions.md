@@ -92,6 +92,12 @@ verification log. Last full update: 2026-12-06.
 | Dec 2026 | Op-amp, typical corner | 76.5 dB, GBW 7.27 MHz, PM 71.0 deg, out 0.9001 V |
 | Dec 2026 | Op-amp, 45-point corner/temperature/supply sweep | gain >= 66.36 dB (sf, -40 C, 1.62 V); GBW >= 5.748 MHz (ss, 125 C, 1.62 V); PM 69.73-73.23 deg |
 | Dec 2026 | Transistor-level biquad (4 x opamp2, typical corner) vs Python single-pole model | c1 (5 kHz, Q 1): f0 4994.56 Hz / Q 1.00273 / LP 1.00001 (model 4994.7 / 1.0031 / 1.0001). c2 (20 kHz, Q 2): 19939.9 / 2.05174 / 1.00026 (model 19937.8 / 2.0551 / 1.0003). c3 (1 kHz, Q 0.7): 999.451 / 0.700015 / 0.99972 (model 999.5 / 0.7002 / 0.9998). Notch depth -59.9 / -39.9 / -88.9 dB (model -59.4 / -39.5 / -95.3; c3 is far below any practical depth) |
+| Dec 2026 | Op-amp input range (unity-gain follower), typical corner; usable = error < 10 mV AND every device saturated | 0.738-1.326 V (low edge set by M5, high by M1); needed about 0.82-0.98 V (summer + input) |
+| Dec 2026 | Op-amp output swing (inverting, gain -1, + input at VCM), typical corner | 0.131-1.631 V (M7 low, M6 high); needed 0.40-1.40 V |
+| Dec 2026 | Op-amp range and swing, 45-point corner/temperature/supply sweep (`analog/sim/opamp/run_range.sh all`) | worst input low edge 0.789 V (fs, -40 C, 1.62 V), worst input high edge 0.9825 V (sf, -40 C, 1.62 V); worst output edges 0.170 V (fs, 125 C, 1.62 V) and 1.422 V (sf, 125 C, 1.62 V). All at the 1.62 V supply |
+| Dec 2026 | Biquad large-signal transient, typical corner (0.5 Vpp sine at f0, c1-c3; `analog/sim/biquad_opamp/run_tran.sh`) | THD 0.001-0.010 % (BP/LP/HP), fundamentals within 0.014 dB of the model, every device saturated for the whole cycle (tightest: summer M5, about 60 mV) |
+| Dec 2026 | Biquad large-signal transient, stress corners (`run_tran.sh stress`) | sf, -40 C, 1.62 V: THD 0.09-0.42 % (HP worst), gain -0.04 to -0.07 dB, summer M1 at -0.3 to -0.5 mV margin. fs, -40 C, 1.62 V: THD <= 0.017 %, summer M5 about 20 mV margin. sf, 125 C, 1.62 V: THD 0.012-0.058 %, c2 summer M6A 5.7 mV margin |
+| Dec 2026 | Biquad transient versus supply, c2 at sf, -40 C (`run_tran.sh supply sf -40`) | VDD 1.62 / 1.68 / 1.71 / 1.76 / 1.80 V: HP-node THD 0.36 / 0.045 / 0.024 / 0.013 / 0.010 %; worst device margin -0.3 / 57.6 / 73.3 / 73.6 / 73.8 mV (summer M1 up to 1.68 V, summer M5 from 1.71 V) |
 
 ### Findings from the verification so far
 
@@ -103,12 +109,30 @@ verification log. Last full update: 2026-12-06.
   -0.21 %, -0.47 %, -0.14 %. The Q error is systematic and its corner-to-corner spread is small
   (c2: 2.75 % typical to 3.37 % worst), so it can be pre-compensated in the divider (set Q a few
   percent low) instead of trimmed. A Q trim is therefore optional; decide after Monte Carlo.
+- Input range: the DC error alone is a poor criterion (typical corner: error < 10 mV down to
+  0.074 V, but M5 leaves saturation below 0.738 V and the tail current halves). The usable range is
+  where the error is small AND every device is saturated; `analyze_range.py` reports that.
+- The summer's + input sits at VCM +/- 0.5 Vpp / 6 = +/- 0.083 V (k x Q = 1/3, so this does not
+  depend on Q); the needed window is about 0.817-0.983 V. At the worst corners the DC margins are
+  about 28 mV (low edge) and about 0 mV (high edge); the output top has about 22 mV.
+- Large-signal behaviour: at typical conditions the filter is clean (THD <= 0.01 %). At the
+  extreme corner (sf, -40 C, 1.62 V) THD rises to 0.4 % (HP node) while the summer's M1 touches
+  the edge of saturation at the + input peak. That agrees with the DC high edge of 0.983 V, so
+  the two tests are consistent. Gain compression stays below 0.08 dB everywhere tested, and no
+  device leaves saturation by more than 0.5 mV. All of this is a model-based indication, not a
+  sign-off (the Vdsat used is the model's own definition).
+- Supply dependence (c2, sf, -40 C): the distortion is confined to the very bottom of the supply
+  range. HP-node THD is 0.36 % at 1.62 V, 0.045 % at 1.68 V and 0.024 % or less from 1.71 V up,
+  with at least 57 mV of device margin from 1.68 V. The crossover lies between 1.62 and 1.68 V
+  (not resolved). Not yet known: transient behaviour at 1.98 V, at the other 42 of the 45 corner
+  points, and for other amplitudes and frequencies.
 
 ## 8. Known limitations of the results so far
 
 - Ideal 10 uA bias source in the op-amp (real bias will add spread).
-- Filter run only at the typical corner. No Monte Carlo mismatch yet, and no noise,
-  supply-rejection, output-swing, input-range or distortion tests.
+- Filter AC run only at the typical corner; large-signal transient at typical conditions and 3
+  stress corners only. No Monte Carlo mismatch yet, and no noise or supply-rejection tests.
+  Input range, output swing and distortion have been checked (section 7) with the ideal bias.
 - No xschem schematics yet: all netlists are hand-written text.
 - Simulation with foundry models is good for trends and comparisons, weaker for absolute noise
   and distortion; not a sign-off. The cockpit itself says "not a sign-off tool".
@@ -123,6 +147,10 @@ verification log. Last full update: 2026-12-06.
 - `FIXED_BBOX` units: the `property` command doubles what it is given; 20000 gives 200 um.
 - sky130 ngspice models ignored `mult=`; use explicit parallel copies.
 - Expressions such as `{1/(2*pi*1k*...)}` failed; use plain numbers inside braces.
+- Input-range pass/fail must include saturation of all devices, not only |error| < 10 mV.
+- In the run-script templates, `sed s|x|y|` replaces only the first match on a line (add `g`), and
+  placeholder names must not appear in comment lines (the substitution also hits them).
+- The `scipy` package is not installed on the user's machine: keep the analysis scripts numpy-only.
 
 ## 10. Open decisions
 
@@ -131,12 +159,15 @@ verification log. Last full update: 2026-12-06.
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
 - Real bias generator and a common-mode (VCM) buffer design.
 - Whether to separate the analog supply (limited by the LanEx power-net handling).
+- Supply and temperature range to claim: the transient data (section 7) gives THD <= 0.05 % for
+  VDD >= 1.68 V and about 0.4 % at 1.62 V in the worst corner (sf, -40 C). Options: state a minimum
+  supply of about 1.7 V (-5 %), accept 0.4 % at -10 %, reduce the input amplitude (the summer's +
+  input excursion scales with it), or resize the input pair.
 
 ## 11. Next steps (in order)
 
-1. Op-amp robustness: input-range and output-swing sweeps (unity-gain follower; tail headroom is
-   only about 0.1 V; the band-pass node needs about 0.4-1.4 V at Q = 2), then a closed-loop
-   transient of the biquad (c2) with FFT for distortion and clipping.
+1. DONE (Dec 2026, section 7): op-amp input-range and output-swing sweeps, and a large-signal
+   transient of the biquad with FFT, and THD versus supply at sf, -40 C.
 2. Monte Carlo mismatch (offset, f0/Q spread), supply rejection (digital noise shares the supply),
    noise at 1 kHz.
 3. Real bias generator and VCM buffer replacing the ideal 10 uA source; rebuild M5/M7/M8 from

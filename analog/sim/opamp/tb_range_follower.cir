@@ -1,0 +1,36 @@
+* INPUT-RANGE test of opamp2: unity-gain follower, input swept; output = input if the op-amp copes.
+* KIND: follower
+* Placeholders filled in by run_range.sh: MODELS OPAMP CORNER TEMP VDD TAG (written between at-signs),
+*   plus generated device lines for the save and let commands and the wrdata vector list.
+* Load = same as the AC testbench: 12 pF + 100k to VCM.
+* Sweeps start at 0.9 V (where the op-amp surely works) and go outwards, so the DC solver
+* always has a good starting point; the analysis script merges the "up" and "dn" halves.
+.lib @MODELS@ @CORNER@
+.include @OPAMP@
+.temp @TEMP@
+
+Vdd  vdd 0 @VDD@
+Vcm  vcm 0 0.9
+Vp   inp 0 DC 0.9
+Xop  inp out out vdd 0 opamp2
+Cl   out 0 12p
+Rl   out vcm 100k
+
+.control
+  set wr_singlescale
+  * ---- pass 1: node voltages (always works) ----
+  save v(out) v(xop.tail)
+  dc Vp 0.9 1.8 0.01
+  wrdata follower_@TAG@_up_v.dat v(out) v(xop.tail)
+  dc Vp 0.9 0 -0.01
+  wrdata follower_@TAG@_dn_v.dat v(out) v(xop.tail)
+  * ---- pass 2: device quantities (id, vds, vdsat of M1..M5, M6a, M7a) ----
+@DEVSAVES@
+  dc Vp 0.9 1.8 0.01
+@DEVLETS@
+  wrdata follower_@TAG@_up_p.dat @DEVVECS@
+  dc Vp 0.9 0 -0.01
+@DEVLETS@
+  wrdata follower_@TAG@_dn_p.dat @DEVVECS@
+.endc
+.end
