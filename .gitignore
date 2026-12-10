@@ -33,3 +33,9 @@ Thumbs.db
 *.pem
 *.key
 .env
+
+# Per-test simulation output (regenerate with the run scripts)
+**/sim/*/out/
+
+# Windows "downloaded from the internet" markers that appear next to copied files
+*:Zone.Identifier
