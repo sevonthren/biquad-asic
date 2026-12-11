@@ -1,6 +1,7 @@
 # Handoff: programmable audio biquad chip (sky130A, no shuttle)
 
-Written 2026-12-06 at the end of a long chat. A new Claude has no memory of that chat and cannot
+Written 2026-12-06 at the end of a long chat; updated 2026-12-10 at the end of a second chat
+(op-amp range/swing tests and large-signal biquad tests). A new Claude has no memory of that chat and cannot
 see the files created in it. This document plus the Git repository are the whole handoff.
 
 ## 0. How to use this document
@@ -17,6 +18,12 @@ zip of it), then paste the opening message in section 14. Fill in the boxes mark
 4. In the previous chat's sandbox, ngspice, Magic and Netgen were NOT available; only Python
    (numpy, scipy, matplotlib) was. Every netlist and script was therefore tested by the user, not
    by Claude. Check which tools your own sandbox has.
+   The same was true in the second chat: scripts were checked there only against a fake ngspice
+   that writes synthetic data (good for plumbing and analysis maths, useless for physics). Every
+   real result in this file came from the user's own runs. The user's Python has no scipy: keep
+   analysis scripts numpy-only.
+5. In the second chat the GitHub URL could not be fetched (rate limit), so the user sent a zip:
+   `cd ~ && zip -r biquad-asic.zip biquad-asic -x 'biquad-asic/.git/*'`. Try `web_fetch` first.
 
 ## 1. The user and how to work with them
 
@@ -29,6 +36,11 @@ zip of it), then paste the opening message in section 14. Fill in the boxes mark
 - Style that worked: state clearly when something is untested; when a number from an earlier
   message was wrong, say so and correct it (section 10 lists the corrections).
 - One question at a time at most; do not bury them in options.
+- Give complete, literal commands. A placeholder such as `cp <new file> .` gets typed literally
+  (it happened once). Scripts copied from Windows may need `sed -i 's/\r$//' file`. Run
+  `git status --short` before every commit and `git add` only named files.
+- When asked to explain results "in layman terms": verdict first, then a short table, then what
+  is not covered. They paste real outputs back, so ask for the exact command output.
 
 ## 2. Goal and constraints
 
@@ -51,6 +63,7 @@ zip of it), then paste the opening message in section 14. Fill in the boxes mark
 | OS | Windows 11 + WSL2 Ubuntu |
 | Tools | Magic 8.3.685 (`/usr/local/bin/magic`), ngspice 45.2, xschem, KLayout, Netgen (command **`netgen-lvs`**) |
 | PDK | `PDK_ROOT=/usr/local/share/pdk`, `PDK=sky130A` |
+| Python | system `python3` with numpy and matplotlib; **no scipy** |
 | Magic launch | with `-rcfile $PDK_ROOT/sky130A/libs.tech/magic/sky130A.magicrc`; GUI `-d XR` works |
 | Repository | `~/biquad-asic` (Linux home, pushed to GitHub over SSH). https://github.com/sevonthren/biquad-asic |
 | Original macro project | `~/mstest` (copied into the repo under `test-macro/`) |
@@ -72,7 +85,10 @@ biquad-asic/
       charz/    charz_gmid.cir, run_charz.sh, gmid_table.py, results_tt.txt   (ran)
       opamp/    opamp_2stage.spice, tb_opamp_ac.cir, run_opamp.sh,
                 tb_opamp_corner.cir, run_corners.sh, results_corners.csv      (ran)
+                tb_range_follower.cir, tb_swing_inverting.cir, run_range.sh,
+                analyze_range.py, results_range.csv                           (ran, Dec 10)
       biquad_opamp/  biquad_opamp.cir, run_biquad_opamp.sh, expect.py        (ran, matches model)
+                tb_biquad_tran.cir, run_tran.sh, analyze_tran.py              (ran, Dec 10)
     xschem/, mag/, macro/      empty so far (no schematics drawn yet)
   rtl/                         empty (SPI block not written)
   flow/                        empty (LanEx config/overlay to be copied here, no absolute paths)
@@ -84,8 +100,23 @@ biquad-asic/
 scripts, fix_bbox/fix_enclosure/fix_notches.tcl, export_macro.tcl, drc_report.tcl, magic.sh),
 `macro/` (exported GDS, LEF, Liberty stub, Verilog black box, schematic and LVS netlists),
 `scripts/` (run_lvs.sh, flat_drc.sh, inspect_lef.sh), `sim/` (tb_dummy), `lanex/` (config template).
-**Check with `git status` / `git log` that the op-amp, corner and biquad_opamp files are committed.**
-A tag `v0.1-test-macro` was suggested; confirm it exists.
+Git state at the end of the second chat: HEAD `463cb63` (pushed), before it `f1cb9bf` (ignore
+rules) and `bf440cb`; tag `v0.1-test-macro` exists. `.gitignore` now also ignores `**/sim/*/out/`
+(generated run output) and `*:Zone.Identifier` (Windows download markers, untracked with
+`git rm --cached`). Still verify with `git log --oneline` and `git status` at the start.
+
+How to rerun the tests (all run by the user, in the folders shown):
+
+```bash
+cd ~/biquad-asic/analog/sim/opamp
+./run_range.sh            # typical corner: follower (input range) + inverting (output swing)
+./run_range.sh all        # 45 corner/temperature/supply points -> results_range.csv + worst cases
+python3 analyze_range.py follower sf_-40_1.62    # re-report one finished point (tag = corner_temp_vdd)
+cd ~/biquad-asic/analog/sim/biquad_opamp
+./run_tran.sh             # c1, c2, c3 at tt/27 C/1.8 V: 0.5 Vpp sine at f0, FFT, THD, device margins
+./run_tran.sh stress      # 3 cases x (sf -40 1.62, fs -40 1.62, sf 125 1.62), summary table
+./run_tran.sh supply sf -40    # c2 at 1.62/1.68/1.71/1.76/1.80 V
+```
 
 ## 5. Design decisions (full list in docs/decisions.md)
 
@@ -117,6 +148,10 @@ Real op-amp effects (confirmed numerically within 0.1 %):
 The summer (noise gain 3) counts about 3 of the "5". Instability near `GBW ~ 5*Q*f0`.
 State-variable view: x1 = Vbp, x2 = Vlp; poles are the eigenvalues of A = [[-w0/Q, -w0],[w0, 0]];
 mechanical analogy LP = position, BP = velocity, HP = acceleration, Q = 1/damping.
+
+Summer + input excursion: the divider takes k x (Vbp - VCM) and the BP peak gain is Q, so the +
+input moves by amp x Q x k = amp / 3 whatever Q is: +/- 0.083 V for a 0.5 Vpp input, i.e. about
+0.817-0.983 V. (The first handoff said "about 0.1 V"; this is the derived figure.)
 
 ## 7. Results so far
 
@@ -155,6 +190,34 @@ pessimistic). Model at the worst op-amp corner (66.4 dB, 5.75 MHz): Q error +0.3
 spread (c2: 2.75 % typical to 3.37 % worst), so it can be pre-compensated in the divider; a Q trim
 is optional.
 
+**Op-amp input range and output swing** (`run_range.sh`; usable range = |error| < 10 mV AND every
+device saturated, |Vds| > |Vdsat| with the model's own Vdsat; M1-M5, M6a, M7a recorded):
+- Typical: input 0.738-1.326 V (low edge set by M5, high by M1); output swing 0.131-1.631 V (M7
+  low, M6 high). The error-only window is much wider (0.074-1.533 V) and misleading: below 0.738 V
+  M5 is in triode and the tail current falls (9.5 uA at 0.9 V, 4.1 uA at 0.6 V).
+- Needed: summer + input about 0.817-0.983 V; outputs 0.4-1.4 V. Typical margins: input about 60 mV
+  low / 0.34 V high; swing 0.27 V / 0.23 V.
+- 45 corners (`results_range.csv`): worst input low edge 0.789 V (fs, -40 C, 1.62 V), worst input
+  high edge 0.9825 V (sf, -40 C, 1.62 V), worst output edges 0.170 V (fs, 125 C, 1.62 V) and 1.422 V
+  (sf, 125 C, 1.62 V). All worst cases are at the 1.62 V supply. The one CSV "FAIL" is the sf,
+  -40 C point against the rounded 1.00 V need; against the derived 0.983 V it is a tie. Worst-case
+  margins: input low about 28 mV, input high about 0, output top about 22 mV.
+
+**Large-signal biquad** (`run_tran.sh`; 0.5 Vpp sine at f0 for c1/c2/c3, last 10 periods, FFT;
+"dB vs mdl" = fundamental against the small-signal Python model):
+- Typical (tt, 27 C, 1.8 V): THD 0.001-0.010 % (BP 0.002/0.005/0.001, LP 0.001/0.002/0.001, HP
+  0.003/0.010/0.002 % for c1/c2/c3); fundamentals within 0.014 dB of the model; no device leaves
+  saturation (tightest: summer M5, about 60 mV); notch node about 4 mV out for c2.
+- Stress corners at 1.62 V: sf, -40 C: THD 0.09-0.42 % (HP node worst; c3 0.416 %), gain -0.04 to
+  -0.07 dB, summer M1 at -0.3 to -0.5 mV margin. fs, -40 C: THD <= 0.017 %, summer M5 about 20 mV.
+  sf, 125 C: THD 0.012-0.058 %, c2 summer M6A 5.7 mV. Gain compression <= 0.08 dB everywhere.
+- Supply sweep, c2 at sf, -40 C: VDD 1.62 / 1.68 / 1.71 / 1.76 / 1.80 V gives HP-node THD
+  0.36 / 0.045 / 0.024 / 0.013 / 0.010 % and worst device margin -0.3 / 57.6 / 73.3 / 73.6 / 73.8 mV
+  (summer M1 up to 1.68 V, then summer M5). The cliff lies between 1.62 and 1.68 V (not resolved).
+- Interpretation: clean at typical conditions; distortion appears only when the summer's M1 reaches
+  the edge of saturation at the + input peak (consistent with the DC high edge of 0.983 V).
+  Model-based indication, not a sign-off.
+
 ## 8. Current state
 
 The transistor-level biquad step is **finished** (`analog/sim/biquad_opamp/`; cases c1-c3 as below).
@@ -166,14 +229,19 @@ Results are in section 7. Cases: C = 10 pF, summing resistors 100 kOhm.
 | c2 | 20 kHz | 2.0 | 795.77 kOhm | 500 kOhm |
 | c3 | 1 kHz | 0.7 | 15.915 MOhm | 110 kOhm |
 
-Limits of this result: typical corner only, ideal 10 uA op-amp bias, no mismatch, no noise,
-no swing/range/distortion tests, no supply rejection. Check with `git log` that the
-`biquad_opamp` folder was committed.
+The op-amp robustness step (input range, output swing, large-signal transient with FFT, supply
+dependence of THD) is also **finished** and committed (section 7).
+
+Limits of the results: ideal 10 uA op-amp bias (no real bias generator, so the bias does not follow
+the supply); no mismatch (no Monte Carlo); no noise; no supply rejection; the transient was run at
+typical conditions, 3 stress corners and a supply sweep at one corner only (not at 1.98 V and not at
+the other 42 of the 45 corner points), at one amplitude (0.5 Vpp) and at f0 only; AC filter results
+at the typical corner only.
 
 ## 9. Remaining work, in order
 
-1. Op-amp robustness: input-range and output-swing sweeps (tail headroom is only about 0.1 V),
-   closed-loop transient of the biquad with FFT (distortion, clipping).
+1. DONE (Dec 10): op-amp input-range and output-swing sweeps, closed-loop transient of the biquad
+   with FFT, THD versus supply (section 7).
 2. Monte Carlo mismatch, supply rejection (digital noise shares the supply), noise at 1 kHz.
 3. Real bias generator and a VCM buffer; replace the ideal 10 uA source. Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
@@ -204,6 +272,30 @@ no swing/range/distortion tests, no supply rejection. Check with `git log` that 
 - Notch depth measured on a coarse sweep is grid-limited; use a narrow `ac lin` sweep.
 - f0 has several definitions (phase zero vs magnitude peak); phase-zero f0 shifts about -0.35 %
   with GBW 5 MHz at f0 5 kHz.
+- Verified in the user's runs (ngspice 45.2): `save @m.xop.xm1.msky130_fd_pr__nfet_01v8[vds]` (also
+  `[id]`, `[vdsat]`) works for DC sweeps and transients, and `let` on those vectors after the
+  analysis works. Hierarchical names: `@m.x<opamp instance>.x<device>.m<model>[param]`.
+- DC sweeps that start at 0.9 V and go outwards (two sweeps, up and down) converge; a sweep from 0
+  was never tried. `wrdata` after `set wr_singlescale` writes x plus the vectors; the analysis
+  scripts accept both that layout and the paired one.
+- Long `save`/`wrdata` lists are generated by the run script (one `let` per quantity) to keep
+  command lines short.
+- `tran step stop 0 tmax` with tmax = step keeps ngspice's time steps near-uniform; the analysis
+  resamples with cubic Hermite interpolation (numpy only) and uses exactly 10 input periods, so
+  harmonic h falls on FFT bin 10h. Settling time used: 12 Q / (pi f0) before the window.
+
+**Run scripts and templates**
+- `sed 's|x|y|'` replaces only the first match on a line: use the `g` flag (a leftover
+  `@TSTEP@` in `tran 1e-06 0.0028 0 @TSTEP@` made the first transient run fail).
+- Placeholder names (`@TAG@` etc.) must not appear in comment lines: the substitution also hits
+  them. The awk that inserts generated lines matches whole-line placeholders only.
+- Inside `while read ... done <<< "$CASES"` loops run `ngspice ... </dev/null`, or it can swallow
+  the remaining input lines.
+- Print the tail of the ngspice log when a run produces no data; a keyword `grep` hid the real
+  error once. No time limit on ngspice runs (the user asked for that); progress lines say which
+  log to `tail -f`.
+- Input-range pass/fail must require every device saturated, not just |error| < 10 mV.
+- Git: generated `out/` folders and `:Zone.Identifier` files are ignored now; never `git add .`.
 
 **LanEx**
 - `DIE_AREA` must be at top level (it was only in the gf180 block, so sky130 ignored it and sized
@@ -215,7 +307,11 @@ no swing/range/distortion tests, no supply rejection. Check with `git log` that 
 **Claude's own earlier errors, now corrected:** the Q-error formula was first stated as
 2Q f0/GBW (the right figure is 5Q f0/GBW); PMOS input pair recommended and then rejected; the claim
 that wiring would clear the pcell DRC tiles; a first frame script that made the macro 400 um;
-a `mult=` netlist and a `wrdata` path bug.
+a `mult=` netlist and a `wrdata` path bug. Second chat: expected the slow-slow, cold, 1.62 V corner
+to be the worst for range (the worst edges came from the skewed fs and sf corners); used a too
+lenient error-only criterion for input range; rounded the needed summer range to 0.8-1.0 V (derived:
+0.817-0.983 V); a `sed` without `g` and placeholder names in comments broke the first run scripts; an
+analysis script imported scipy, which the user does not have.
 
 ## 11. LanEx cockpit specifics (the new Claude cannot read these docs)
 
@@ -240,31 +336,32 @@ a `mult=` netlist and a `wrdata` path bug.
 - Trim architecture (capacitor bank vs resistor + capacitor split) and number of bits.
 - Separate analog supply: the LanEx macro power connection assumes the chip's single rail.
 - Output buffer / load assumptions for the real chip.
+- Supply and temperature range to claim: THD <= 0.05 % for VDD >= 1.68 V, about 0.4 % at 1.62 V in
+  the worst corner (sf, -40 C). Options: state a minimum supply of about 1.7 V, accept 0.4 % at
+  -10 %, reduce the input amplitude, or resize the input pair. 1.98 V was not run in transient.
 
 ## 13. Immediate next step
 
-First commit the finished biquad results if not already done:
+Everything from the first two chats is committed (HEAD `463cb63`). Next is section 9 item 2. A
+suggested order (a suggestion only; none of these testbenches exists yet):
 
-```bash
-cd ~/biquad-asic
-git add analog/sim/biquad_opamp/ docs/ HANDOFF.md
-git commit -m "biquad with transistor-level op-amps matches Python model; handoff and decisions updated"
-git push
-```
+1. **Supply rejection (PSRR)** of `opamp2`, then of the biquad: AC analysis with a 1 V AC source in
+   series with VDD (and another with the signal on VSS), supply-to-output gain over 1-20 kHz. Reuse
+   the `tb_opamp_ac.cir` / `run_corners.sh` pattern. First because it is deterministic, close to
+   tests already done, and digital noise on the shared supply is a stated risk.
+2. **Noise** with `.noise` on the biquad, input-referred at 1 kHz (c3 has 16 MOhm integrator
+   resistors). Hand estimate to compare with: a 16 MOhm resistor gives sqrt(4kTR) of about
+   0.5 uV/sqrt(Hz) at 300 K; this has not been simulated.
+3. **Monte Carlo mismatch** (op-amp input offset, then f0 and Q spread of the biquad). The
+   mismatch mechanism of the installed sky130 models has NOT been checked: look in
+   `$PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice` for mismatch switches or `*_mm` corner
+   sections before writing anything. The result feeds the open decision on Q trim (section 12).
+4. Optional follow-ups: transient at 1.98 V and at more of the 45 corner points; smaller input
+   amplitudes; then the real bias generator and VCM buffer (section 9 item 3).
 
-Then op-amp robustness (section 9, item 1). Suggested first deliverable, a testbench for
-`opamp2` in `analog/sim/opamp/`:
-
-- Unity-gain follower (output tied to the inverting input), DC sweep of the input from 0 to 1.8 V.
-  Report the input range where |out - in| < 10 mV, the tail current (M5) and the saturation of M1,
-  M2, M5 across it. Needed range: the integrators' inverting inputs sit at VCM = 0.9 V, the summer's
-  + input at VCM plus or minus about 0.1 V; the output must swing about 0.4-1.4 V (band-pass node at
-  Q = 2 with a 0.5 Vpp input).
-- Then a biquad transient (case c2, 20 kHz, Q 2, 0.5 Vpp input around 0.9 V) with an FFT of each
-  output, to look for clipping and THD.
-- All netlists must be given as untested; the user runs them and pastes results. Follow the same
-  pattern as the earlier scripts: a template with placeholders, a run script that prints a short
-  table, expected numbers computed beforehand where possible.
+Same working pattern as before: a template with placeholders, a run script that prints a short
+table, expected numbers computed beforehand where possible, every netlist given as untested; the
+user runs it and pastes results. Check that your sandbox has ngspice before claiming anything.
 
 ## 14. Opening message for the new chat (paste this)
 
@@ -272,6 +369,7 @@ Then op-amp robustness (section 9, item 1). Suggested first deliverable, a testb
 > beginner-level mixed-signal chip project: an SPI-controlled KHN biquad (LP/HP/BP/notch, 1-20 kHz)
 > in sky130A, no shuttle, using ngspice, xschem, Magic, Netgen and the LanEx flow, with the repository
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
-> and `git status` before continuing. The transistor-level biquad matches the Python model, so the
-> next step is the op-amp input-range / output-swing tests (section 13). Keep explaining the
-> reasoning, and tell me clearly when something you give me is untested.
+> and `git status` before continuing. The op-amp range/swing tests and the large-signal biquad
+> tests are done (HEAD 463cb63), so the next step is supply rejection, noise and Monte Carlo
+> mismatch (section 13). Keep explaining the reasoning, and tell me clearly when something you
+> give me is untested.
