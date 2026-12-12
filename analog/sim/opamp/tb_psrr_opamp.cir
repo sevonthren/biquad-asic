@@ -1,0 +1,23 @@
+* Supply rejection of opamp2 used as a unity-gain follower.
+* One run measures ONE transfer function: the 1 V AC source sits on the input (signal gain),
+* on the VDD pin (PSRR+ path) or on the VSS pin (PSRR- path); the others have AC 0.
+* run_psrr.sh makes the three runs and fills the tokens written between at-signs (models,
+* op-amp file, corner, temperature, supply, the three AC magnitudes) and the measurement block.
+* The VSS test moves only the op-amp's own ground pin; the input and VCM stay quiet.
+.lib @MODELS@ @CORNER@
+.include @OPAMP@
+.temp @TEMP@
+
+Vdd  vdd 0 DC @VDD@ AC @ACDD@
+Vgn  vss 0 DC 0 AC @ACSS@
+Vcm  vcm 0 0.9
+Vp   inp 0 DC 0.9 AC @ACIN@
+Xop  inp out out vdd vss opamp2
+Cl   out 0 12p
+Rl   out vcm 100k
+
+.control
+  ac dec 20 1 10Meg
+@MEASBLOCK@
+.endc
+.end

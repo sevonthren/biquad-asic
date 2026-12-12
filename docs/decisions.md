@@ -98,6 +98,10 @@ verification log. Last full update: 2026-12-06.
 | Dec 2026 | Biquad large-signal transient, typical corner (0.5 Vpp sine at f0, c1-c3; `analog/sim/biquad_opamp/run_tran.sh`) | THD 0.001-0.010 % (BP/LP/HP), fundamentals within 0.014 dB of the model, every device saturated for the whole cycle (tightest: summer M5, about 60 mV) |
 | Dec 2026 | Biquad large-signal transient, stress corners (`run_tran.sh stress`) | sf, -40 C, 1.62 V: THD 0.09-0.42 % (HP worst), gain -0.04 to -0.07 dB, summer M1 at -0.3 to -0.5 mV margin. fs, -40 C, 1.62 V: THD <= 0.017 %, summer M5 about 20 mV margin. sf, 125 C, 1.62 V: THD 0.012-0.058 %, c2 summer M6A 5.7 mV margin |
 | Dec 2026 | Biquad transient versus supply, c2 at sf, -40 C (`run_tran.sh supply sf -40`) | VDD 1.62 / 1.68 / 1.71 / 1.76 / 1.80 V: HP-node THD 0.36 / 0.045 / 0.024 / 0.013 / 0.010 %; worst device margin -0.3 / 57.6 / 73.3 / 73.6 / 73.8 mV (summer M1 up to 1.68 V, summer M5 from 1.71 V) |
+| Dec 2026 | Op-amp supply rejection, follower, typical corner (`analog/sim/opamp/run_psrr.sh`) | PSRR+ 95.6 / 77.8 / 51.8 / 37.8 / 17.8 dB at 100 Hz / 1 kHz / 20 kHz / 100 kHz / 1 MHz; PSRR- 84 dB up to 20 kHz, 62 dB at 1 MHz |
+| Dec 2026 | Op-amp PSRR, 45 corner/temperature/supply points (`results_psrr.csv`) | worst PSRR+ 55.4 dB at 1 kHz (sf, 27 C, 1.62 V), 49.4 dB at 20 kHz, 35.7 dB at 100 kHz; worst PSRR- 72.7-73.0 dB (fs, -40 C, 1.62 V) |
+| Dec 2026 | Op-amp PSRR+ at 1 kHz versus supply, sf, 27 C | 55.4 / 65.0 / 68.4 / 72.6 / 74.9 / 77.9 dB at 1.62 / 1.68 / 1.71 / 1.76 / 1.80 / 1.98 V (gradual); flat within 2 dB at 20 and 100 kHz |
+| Dec 2026 | Biquad PSRR for four VCM assumptions (`analog/sim/biquad_opamp/run_psrr_biquad.sh`), c2, VDD ripple to LP at 1 kHz | quiet VCM -69.5 dB; unfiltered divider 0.0 dB; divider + 1 nF -5.5 dB; quiet reference + opamp2 buffer -64.5 dB (100 mV ripple gives 0.03 / 100 / 53 / 0.06 mV) |
 
 ### Findings from the verification so far
 
@@ -126,12 +130,20 @@ verification log. Last full update: 2026-12-06.
   with at least 57 mV of device margin from 1.68 V. The crossover lies between 1.62 and 1.68 V
   (not resolved). Not yet known: transient behaviour at 1.98 V, at the other 42 of the 45 corner
   points, and for other amplitudes and frequencies.
+- Supply rejection: PSRR+ of the op-amp falls like the open-loop gain above about 5 kHz (about 18 dB at 1 MHz), so
+  ripple at megahertz frequencies passes almost unattenuated: that calls for decoupling or a separate analog supply.
+  In band it is 50 dB or better (worst corner 49 dB at 20 kHz); PSRR- is 73 dB or better everywhere tested.
+  PSRR+ at 1 kHz degrades gradually at low supply (55 dB at 1.62 V, 68 dB at 1.71 V).
+- The VCM generation dominates the supply rejection of the whole filter: a VCM that follows the supply moves the
+  outputs one-for-one (LP) or by half (BP, HP); a plain RC on the divider adds only about 5 dB at 1 kHz; a quiet
+  reference through an opamp2 buffer costs only 4-7 dB against a perfect VCM. All of this uses the ideal bias, the
+  typical corner for the biquad, and the 'tracking' case is a pessimistic bound (quiet input, no filter capacitor).
 
 ## 8. Known limitations of the results so far
 
 - Ideal 10 uA bias source in the op-amp (real bias will add spread).
 - Filter AC run only at the typical corner; large-signal transient at typical conditions and 3
-  stress corners only. No Monte Carlo mismatch yet, and no noise or supply-rejection tests.
+  stress corners only. No Monte Carlo mismatch yet and no noise test; supply rejection (section 7) was measured with the ideal bias, so real PSRR will be lower.
   Input range, output swing and distortion have been checked (section 7) with the ideal bias.
 - No xschem schematics yet: all netlists are hand-written text.
 - Simulation with foundry models is good for trends and comparisons, weaker for absolute noise
@@ -151,14 +163,20 @@ verification log. Last full update: 2026-12-06.
 - In the run-script templates, `sed s|x|y|` replaces only the first match on a line (add `g`), and
   placeholder names must not appear in comment lines (the substitution also hits them).
 - The `scipy` package is not installed on the user's machine: keep the analysis scripts numpy-only.
+- Each ngspice launch takes about 130 s on the user's machine even for one op-amp (model loading): batch several
+  circuit copies into one netlist and loop Monte Carlo samples inside one ngspice session. Run scripts must show
+  visible progress (start and done lines, counters).
+- When converting dB to millivolts, double-check: -69.5 dB of 100 mV is 0.03 mV.
 
 ## 10. Open decisions
 
 - Four output pins versus one muxed output.
 - Fixed Q = 1 versus the 2-bit Q select (the op-amp Q error is predictable; decide after Monte Carlo).
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
-- Real bias generator and a common-mode (VCM) buffer design.
-- Whether to separate the analog supply (limited by the LanEx power-net handling).
+- Real bias generator and a common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
+  quiet reference through a buffer, not an unfiltered supply divider.
+- Whether to separate the analog supply (limited by the LanEx power-net handling). The PSRR results favour it, or
+  at least strong decoupling, because ripple above about 100 kHz passes the op-amps almost unattenuated.
 - Supply and temperature range to claim: the transient data (section 7) gives THD <= 0.05 % for
   VDD >= 1.68 V and about 0.4 % at 1.62 V in the worst corner (sf, -40 C). Options: state a minimum
   supply of about 1.7 V (-5 %), accept 0.4 % at -10 %, reduce the input amplitude (the summer's +
@@ -168,7 +186,7 @@ verification log. Last full update: 2026-12-06.
 
 1. DONE (Dec 2026, section 7): op-amp input-range and output-swing sweeps, and a large-signal
    transient of the biquad with FFT, and THD versus supply at sf, -40 C.
-2. Monte Carlo mismatch (offset, f0/Q spread), supply rejection (digital noise shares the supply),
+2. Supply rejection DONE (Dec 2026, section 7). Still open: Monte Carlo mismatch (offset, f0/Q spread) and
    noise at 1 kHz.
 3. Real bias generator and VCM buffer replacing the ideal 10 uA source; rebuild M5/M7/M8 from
    identical unit transistors.

@@ -1,6 +1,6 @@
 # Handoff: programmable audio biquad chip (sky130A, no shuttle)
 
-Written 2026-12-06 at the end of a long chat; updated 2026-12-10 at the end of a second chat
+Written 2026-12-06 at the end of a long chat; updated 2026-12-12 at the end of a second chat
 (op-amp range/swing tests and large-signal biquad tests). A new Claude has no memory of that chat and cannot
 see the files created in it. This document plus the Git repository are the whole handoff.
 
@@ -86,9 +86,11 @@ biquad-asic/
       opamp/    opamp_2stage.spice, tb_opamp_ac.cir, run_opamp.sh,
                 tb_opamp_corner.cir, run_corners.sh, results_corners.csv      (ran)
                 tb_range_follower.cir, tb_swing_inverting.cir, run_range.sh,
-                analyze_range.py, results_range.csv                           (ran, Dec 10)
+                analyze_range.py, results_range.csv                           (ran, Dec 2026)
+                tb_psrr_opamp.cir, run_psrr.sh, analyze_psrr.py, results_psrr.csv  (ran, Dec 2026)
       biquad_opamp/  biquad_opamp.cir, run_biquad_opamp.sh, expect.py        (ran, matches model)
-                tb_biquad_tran.cir, run_tran.sh, analyze_tran.py              (ran, Dec 10)
+                tb_biquad_tran.cir, run_tran.sh, analyze_tran.py              (ran, Dec 2026)
+                tb_biquad_psrr.cir, run_psrr_biquad.sh  (uses ../opamp/analyze_psrr.py)  (ran, Dec 2026)
     xschem/, mag/, macro/      empty so far (no schematics drawn yet)
   rtl/                         empty (SPI block not written)
   flow/                        empty (LanEx config/overlay to be copied here, no absolute paths)
@@ -116,6 +118,12 @@ cd ~/biquad-asic/analog/sim/biquad_opamp
 ./run_tran.sh             # c1, c2, c3 at tt/27 C/1.8 V: 0.5 Vpp sine at f0, FFT, THD, device margins
 ./run_tran.sh stress      # 3 cases x (sf -40 1.62, fs -40 1.62, sf 125 1.62), summary table
 ./run_tran.sh supply sf -40    # c2 at 1.62/1.68/1.71/1.76/1.80 V
+cd ~/biquad-asic/analog/sim/opamp
+./run_psrr.sh             # op-amp PSRR, typical corner (3 simulations)
+./run_psrr.sh all         # 45 points = 135 simulations at about 130 s each; PAR=1 runs the 3 of a point in parallel
+./run_psrr.sh supply sf 27     # PSRR versus supply 1.62-1.98 V (18 simulations); 'one CORNER TEMP VDD' = one point
+cd ~/biquad-asic/analog/sim/biquad_opamp
+./run_psrr_biquad.sh [filtered|buffered|all] [detail]   # biquad PSRR; VCM = ideal, tracking (default), filtered, buffered
 ```
 
 ## 5. Design decisions (full list in docs/decisions.md)
@@ -218,6 +226,32 @@ device saturated, |Vds| > |Vdsat| with the model's own Vdsat; M1-M5, M6a, M7a re
   the edge of saturation at the + input peak (consistent with the DC high edge of 0.983 V).
   Model-based indication, not a sign-off.
 
+**Supply rejection (PSRR)** (`run_psrr.sh`, `run_psrr_biquad.sh`; three AC runs per configuration with a 1 V
+AC source on the input, on the VDD pin or on the VSS pin; PSRR = signal gain minus ripple gain, in dB; the
+VSS test moves only the op-amps' own VSS pin; ideal 10 uA bias, so these are upper bounds):
+- Op-amp alone (unity-gain follower, tt, 27 C, 1.8 V): PSRR+ 99.6 / 95.6 / 77.8 / 63.8 / 51.8 / 37.8 / 17.8 dB
+  at 10 Hz / 100 Hz / 1 kHz / 5 kHz / 20 kHz / 100 kHz / 1 MHz; PSRR- 84.3 dB up to 20 kHz, 80.2 at 100 kHz,
+  62.2 at 1 MHz. Above about 5 kHz PSRR+ equals the open-loop gain (within 0.6 dB): the output follows VDD.
+- 45 corners (`results_psrr.csv`), worst case: PSRR+ 55.4 dB at 1 kHz (sf, 27 C, 1.62 V), 49.4 dB at 20 kHz
+  (sf, 125 C, 1.62 V), 35.7 dB at 100 kHz (fs, 125 C, 1.62 V); PSRR- 73.0 / 73.0 / 72.7 dB (fs, -40 C, 1.62 V).
+- PSRR+ at 1 kHz versus supply (sf, 27 C): 55.4 / 65.0 / 68.4 / 72.6 / 74.9 / 77.9 dB at 1.62 / 1.68 / 1.71 /
+  1.76 / 1.80 / 1.98 V (a gradual slope, not a cliff); at 20 kHz and 100 kHz it is flat within 2 dB.
+  PSRR- stays above 75 dB (a 107 dB peak at 1.71 V is probably a cancellation).
+- Biquad, tt/27 C/1.8 V, PSRR at f0 for LP / BP / HP (VDD ripple): quiet VCM: c1 57.6/59.7/55.1, c2 47.6/50.4/47.0,
+  c3 74.0/64.9/63.6 dB. VCM from an unfiltered divider (vcm = vss + 0.5 (vdd - vss)): c1 3.0/47.4/3.0,
+  c2 5.2/11.8/5.1 dB (LP output follows VDD at 0 dB, BP/HP at -6 dB: the filter treats the moving VCM as an input).
+- Absolute ripple gain VDD -> LP, c2, at 1 kHz / 20 kHz / 1 MHz: quiet VCM -69.5 / -41.4 / -17.8 dB; unfiltered
+  divider 0.0 / +1.1 / -5.8; divider + 1 nF with 2 x 500 kOhm -5.5 / -31.1 / -17.9; quiet reference + opamp2 buffer
+  -64.5 / -36.9 / -11.9 dB. So 100 mV of VDD ripple gives about 0.03 mV (quiet), 100 mV (divider), 53 mV (RC) or
+  0.06 mV (buffered) at LP at 1 kHz.
+- Conclusions: the VCM design dominates the system supply rejection; a plain RC on a supply divider cannot help
+  below about 1 kHz (corner would need a few Hz); VCM should come from a quiet reference through a buffer (4-7 dB
+  worse than a perfect VCM). Ripple above about 100 kHz passes the op-amps almost unattenuated (PSRR+ about
+  18 dB at 1 MHz), so decoupling or a separate analog supply is the remedy there. All at the ideal bias and,
+  for the biquad, at the typical corner only.
+- Each ngspice launch took about 130 s on the user's machine even for one op-amp (model loading), so the 18-run
+  supply table took about 40 minutes.
+
 ## 8. Current state
 
 The transistor-level biquad step is **finished** (`analog/sim/biquad_opamp/`; cases c1-c3 as below).
@@ -233,16 +267,16 @@ The op-amp robustness step (input range, output swing, large-signal transient wi
 dependence of THD) is also **finished** and committed (section 7).
 
 Limits of the results: ideal 10 uA op-amp bias (no real bias generator, so the bias does not follow
-the supply); no mismatch (no Monte Carlo); no noise; no supply rejection; the transient was run at
+the supply); no mismatch (no Monte Carlo); no noise; PSRR measured (section 7) but with the ideal bias, so real PSRR will be lower; the transient was run at
 typical conditions, 3 stress corners and a supply sweep at one corner only (not at 1.98 V and not at
 the other 42 of the 45 corner points), at one amplitude (0.5 Vpp) and at f0 only; AC filter results
 at the typical corner only.
 
 ## 9. Remaining work, in order
 
-1. DONE (Dec 10): op-amp input-range and output-swing sweeps, closed-loop transient of the biquad
+1. DONE (Dec 2026): op-amp input-range and output-swing sweeps, closed-loop transient of the biquad
    with FFT, THD versus supply (section 7).
-2. Monte Carlo mismatch, supply rejection (digital noise shares the supply), noise at 1 kHz.
+2. PSRR DONE (Dec 2026, section 7). Still open: noise at 1 kHz; Monte Carlo mismatch (offset, f0/Q spread).
 3. Real bias generator and a VCM buffer; replace the ideal 10 uA source. Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
 4. Draw op-amp and biquad in **xschem** (nothing drawn yet; all netlists are hand-written). The
@@ -296,6 +330,17 @@ at the typical corner only.
   log to `tail -f`.
 - Input-range pass/fail must require every device saturated, not just |error| < 10 mV.
 - Git: generated `out/` folders and `:Zone.Identifier` files are ignored now; never `git add .`.
+- Each ngspice launch takes about 130 s on the user's machine even for one small op-amp (model loading), so
+  the cost is the NUMBER OF LAUNCHES, not the circuit size. Put several copies of the circuit (different sources
+  or supplies) into one netlist, and run Monte Carlo loops inside one ngspice session. Not yet implemented.
+- AC results are extracted with `meas ac mK find vdb(node) at=F` plus `echo "RES node F $&mK"` and parsed from
+  the log (works in ngspice 45.2); this avoids `wrdata` on complex data.
+- Never pipe a run script through `tail` or a `grep` that hides its progress lines. The user wants visible progress
+  in every script (start and done lines with durations, a counter and an ETA). The older scripts (`run_range.sh`,
+  `run_tran.sh`, the corner scripts) do not have counters or durations yet; add them when touched.
+- Do not overwrite a run script while it is executing (bash reads the file as it runs).
+- PSRR method: PSRR = signal gain minus ripple gain, both measured in the same circuit; VCM generation is a
+  parameter (`ideal`, `tracking`, `filtered`, `buffered` in `run_psrr_biquad.sh`).
 
 **LanEx**
 - `DIE_AREA` must be at top level (it was only in the gf180 block, so sky130 ignored it and sized
@@ -311,7 +356,10 @@ a `mult=` netlist and a `wrdata` path bug. Second chat: expected the slow-slow, 
 to be the worst for range (the worst edges came from the skewed fs and sf corners); used a too
 lenient error-only criterion for input range; rounded the needed summer range to 0.8-1.0 V (derived:
 0.817-0.983 V); a `sed` without `g` and placeholder names in comments broke the first run scripts; an
-analysis script imported scipy, which the user does not have.
+analysis script imported scipy, which the user does not have. PSRR work: converted dB to mV wrongly twice (100 mV
+of ripple at -69.5 dB is 0.03 mV, not 0.3 mV; 95.6 dB is about 1.7 uV, not 1.3 uV); guessed that a buffered VCM
+would land within a few dB of ideal (it is 4-7 dB worse); gave a run command whose `grep -v` and `tail` hid all
+progress.
 
 ## 11. LanEx cockpit specifics (the new Claude cannot read these docs)
 
@@ -336,32 +384,32 @@ analysis script imported scipy, which the user does not have.
 - Trim architecture (capacitor bank vs resistor + capacitor split) and number of bits.
 - Separate analog supply: the LanEx macro power connection assumes the chip's single rail.
 - Output buffer / load assumptions for the real chip.
+- VCM architecture: from the PSRR results it should be a quiet reference through a buffer, not an unfiltered
+  supply divider. Supply decoupling or a separate analog supply is needed against ripple above about 100 kHz.
 - Supply and temperature range to claim: THD <= 0.05 % for VDD >= 1.68 V, about 0.4 % at 1.62 V in
   the worst corner (sf, -40 C). Options: state a minimum supply of about 1.7 V, accept 0.4 % at
   -10 %, reduce the input amplitude, or resize the input pair. 1.98 V was not run in transient.
 
 ## 13. Immediate next step
 
-Everything from the first two chats is committed (HEAD `463cb63`). Next is section 9 item 2. A
-suggested order (a suggestion only; none of these testbenches exists yet):
+Section 9 item 2 is half done: supply rejection (PSRR) is finished (section 7). The PSRR scripts and
+`results_psrr.csv` were created after commit `463cb63`: check `git status`, and commit them together with the updated
+`docs/decisions.md` and this file if that has not happened yet. Remaining, in a suggested order (a suggestion only):
 
-1. **Supply rejection (PSRR)** of `opamp2`, then of the biquad: AC analysis with a 1 V AC source in
-   series with VDD (and another with the signal on VSS), supply-to-output gain over 1-20 kHz. Reuse
-   the `tb_opamp_ac.cir` / `run_corners.sh` pattern. First because it is deterministic, close to
-   tests already done, and digital noise on the shared supply is a stated risk.
-2. **Noise** with `.noise` on the biquad, input-referred at 1 kHz (c3 has 16 MOhm integrator
-   resistors). Hand estimate to compare with: a 16 MOhm resistor gives sqrt(4kTR) of about
-   0.5 uV/sqrt(Hz) at 300 K; this has not been simulated.
-3. **Monte Carlo mismatch** (op-amp input offset, then f0 and Q spread of the biquad). The
-   mismatch mechanism of the installed sky130 models has NOT been checked: look in
-   `$PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice` for mismatch switches or `*_mm` corner
-   sections before writing anything. The result feeds the open decision on Q trim (section 12).
-4. Optional follow-ups: transient at 1.98 V and at more of the 45 corner points; smaller input
-   amplitudes; then the real bias generator and VCM buffer (section 9 item 3).
+1. **Noise** with `.noise` on the biquad, input-referred at 1 kHz (c3 has 16 MOhm integrator resistors). Hand
+   estimate to compare with: a 16 MOhm resistor gives sqrt(4kTR) of about 0.5 uV/sqrt(Hz) at 300 K; not simulated.
+   One launch per case, so about 130 s each. The integrated output noise also gives a natural comparison level for
+   the ripple results.
+2. **Monte Carlo mismatch** (op-amp input offset, then f0 and Q spread of the biquad). The mismatch mechanism of the
+   installed sky130 models has NOT been checked: look in `$PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice` for
+   mismatch switches or `*_mm` corner sections first. Because every launch costs about 130 s, the samples must be
+   looped inside one ngspice session. The result feeds the open decision on Q trim (section 12).
+3. Optional: batch the PSRR (and range) runs into fewer launches; transient at 1.98 V and at more corner points.
+4. Then the real bias generator and VCM buffer (section 9 item 3); the VCM should be a buffered quiet reference.
 
-Same working pattern as before: a template with placeholders, a run script that prints a short
-table, expected numbers computed beforehand where possible, every netlist given as untested; the
-user runs it and pastes results. Check that your sandbox has ngspice before claiming anything.
+Same working pattern as before: a template with placeholders, a run script with visible progress, expected numbers
+computed beforehand where possible, every netlist given as untested; the user runs it and pastes results. Check that
+your sandbox has ngspice before claiming anything.
 
 ## 14. Opening message for the new chat (paste this)
 
@@ -370,6 +418,6 @@ user runs it and pastes results. Check that your sandbox has ngspice before clai
 > in sky130A, no shuttle, using ngspice, xschem, Magic, Netgen and the LanEx flow, with the repository
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests and the large-signal biquad
-> tests are done (HEAD 463cb63), so the next step is supply rejection, noise and Monte Carlo
-> mismatch (section 13). Keep explaining the reasoning, and tell me clearly when something you
+> tests and the supply-rejection (PSRR) tests are done (HEAD 463cb63 plus uncommitted PSRR files:
+> check git status), so the next step is noise at 1 kHz and Monte Carlo mismatch (section 13). Keep explaining the reasoning, and tell me clearly when something you
 > give me is untested.
