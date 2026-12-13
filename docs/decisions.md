@@ -102,6 +102,7 @@ verification log. Last full update: 2026-12-06.
 | Dec 2026 | Op-amp PSRR, 45 corner/temperature/supply points (`results_psrr.csv`) | worst PSRR+ 55.4 dB at 1 kHz (sf, 27 C, 1.62 V), 49.4 dB at 20 kHz, 35.7 dB at 100 kHz; worst PSRR- 72.7-73.0 dB (fs, -40 C, 1.62 V) |
 | Dec 2026 | Op-amp PSRR+ at 1 kHz versus supply, sf, 27 C | 55.4 / 65.0 / 68.4 / 72.6 / 74.9 / 77.9 dB at 1.62 / 1.68 / 1.71 / 1.76 / 1.80 / 1.98 V (gradual); flat within 2 dB at 20 and 100 kHz |
 | Dec 2026 | Biquad PSRR for four VCM assumptions (`analog/sim/biquad_opamp/run_psrr_biquad.sh`), c2, VDD ripple to LP at 1 kHz | quiet VCM -69.5 dB; unfiltered divider 0.0 dB; divider + 1 nF -5.5 dB; quiet reference + opamp2 buffer -64.5 dB (100 mV ripple gives 0.03 / 100 / 53 / 0.06 mV) |
+| Dec 2026 | Biquad noise, tt/27 C/1.8 V (`analog/sim/biquad_opamp/run_noise.sh`, resistor-only floor from `predict_noise.py`) | output noise 10 Hz-100 kHz: LP 110.8 / 146.9 / 92.1 uV rms for c1 / c2 / c3 (floor 36.7 / 54.5 / 34.3, ratio 2.7-3.0); BP quietest (57.6-110.9), notch noisiest (170-177); SNR for 0.5 Vpp at f0: LP 64.1 / 67.8 / 62.6 dB, BP 67.9 / 70.3 / 66.6 dB; input-referred via LP at 1 kHz 1.31 / 1.23 / 1.88 uV/rtHz |
 
 ### Findings from the verification so far
 
@@ -138,12 +139,16 @@ verification log. Last full update: 2026-12-06.
   outputs one-for-one (LP) or by half (BP, HP); a plain RC on the divider adds only about 5 dB at 1 kHz; a quiet
   reference through an opamp2 buffer costs only 4-7 dB against a perfect VCM. All of this uses the ideal bias, the
   typical corner for the biquad, and the 'tracking' case is a pessimistic bound (quiet input, no filter capacitor).
+- Noise: the transistors dominate; measured noise over 10 Hz-100 kHz is 2.0-3.5 times the resistor-only thermal floor, and the
+  density rises towards low frequency (flicker-like; LP and notch, after two integrators, are worst). SNR for a 0.5 Vpp sine at f0 is
+  60-70 dB (about 10-11 bits). 100 mV of supply ripple would have to be attenuated by about 57 dB to equal the c2 LP noise, which
+  the quiet-VCM case does at 1 kHz but not at 20 kHz. Typical corner only; ideal resistors, VCM, supply and bias.
 
 ## 8. Known limitations of the results so far
 
 - Ideal 10 uA bias source in the op-amp (real bias will add spread).
 - Filter AC run only at the typical corner; large-signal transient at typical conditions and 3
-  stress corners only. No Monte Carlo mismatch yet and no noise test; supply rejection (section 7) was measured with the ideal bias, so real PSRR will be lower.
+  stress corners only. No Monte Carlo mismatch yet and noise only at the typical corner; supply rejection (section 7) was measured with the ideal bias, so real PSRR will be lower.
   Input range, output swing and distortion have been checked (section 7) with the ideal bias.
 - No xschem schematics yet: all netlists are hand-written text.
 - Simulation with foundry models is good for trends and comparisons, weaker for absolute noise
@@ -167,6 +172,7 @@ verification log. Last full update: 2026-12-06.
   circuit copies into one netlist and loop Monte Carlo samples inside one ngspice session. Run scripts must show
   visible progress (start and done lines, counters).
 - When converting dB to millivolts, double-check: -69.5 dB of 100 mV is 0.03 mV.
+- Check a prediction script against a known answer, not against itself (the first noise self-check compared a formula with itself).
 
 ## 10. Open decisions
 
@@ -175,6 +181,8 @@ verification log. Last full update: 2026-12-06.
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
 - Real bias generator and a common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
   quiet reference through a buffer, not an unfiltered supply divider.
+- Noise target and op-amp input-pair sizing: the measured SNR is 60-70 dB, 10 dB worse than the resistor floor; a larger input pair
+  (flicker) or more tail current (thermal) would help but costs area and may change the input range. Decide after an op-amp noise breakdown.
 - Whether to separate the analog supply (limited by the LanEx power-net handling). The PSRR results favour it, or
   at least strong decoupling, because ripple above about 100 kHz passes the op-amps almost unattenuated.
 - Supply and temperature range to claim: the transient data (section 7) gives THD <= 0.05 % for
@@ -186,8 +194,8 @@ verification log. Last full update: 2026-12-06.
 
 1. DONE (Dec 2026, section 7): op-amp input-range and output-swing sweeps, and a large-signal
    transient of the biquad with FFT, and THD versus supply at sf, -40 C.
-2. Supply rejection DONE (Dec 2026, section 7). Still open: Monte Carlo mismatch (offset, f0/Q spread) and
-   noise at 1 kHz.
+2. Supply rejection and noise DONE (Dec 2026, section 7). Still open: Monte Carlo mismatch (offset, f0/Q spread) and an
+   op-amp-alone noise breakdown (which devices dominate).
 3. Real bias generator and VCM buffer replacing the ideal 10 uA source; rebuild M5/M7/M8 from
    identical unit transistors.
 4. Draw the op-amp and biquad in xschem; biquad with trim banks and switches; corners and Monte

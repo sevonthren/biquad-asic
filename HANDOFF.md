@@ -91,6 +91,7 @@ biquad-asic/
       biquad_opamp/  biquad_opamp.cir, run_biquad_opamp.sh, expect.py        (ran, matches model)
                 tb_biquad_tran.cir, run_tran.sh, analyze_tran.py              (ran, Dec 2026)
                 tb_biquad_psrr.cir, run_psrr_biquad.sh  (uses ../opamp/analyze_psrr.py)  (ran, Dec 2026)
+                tb_biquad_noise.cir, run_noise.sh, analyze_noise.py, predict_noise.py  (ran, Dec 2026)
     xschem/, mag/, macro/      empty so far (no schematics drawn yet)
   rtl/                         empty (SPI block not written)
   flow/                        empty (LanEx config/overlay to be copied here, no absolute paths)
@@ -124,6 +125,8 @@ cd ~/biquad-asic/analog/sim/opamp
 ./run_psrr.sh supply sf 27     # PSRR versus supply 1.62-1.98 V (18 simulations); 'one CORNER TEMP VDD' = one point
 cd ~/biquad-asic/analog/sim/biquad_opamp
 ./run_psrr_biquad.sh [filtered|buffered|all] [detail]   # biquad PSRR; VCM = ideal, tracking (default), filtered, buffered
+python3 predict_noise.py [--check]    # resistor-only noise floor, no ngspice needed
+./run_noise.sh [CORNER TEMP VDD]      # noise of c1, c2, c3 (3 launches, about 7 min); default tt 27 1.8
 ```
 
 ## 5. Design decisions (full list in docs/decisions.md)
@@ -252,6 +255,21 @@ VSS test moves only the op-amps' own VSS pin; ideal 10 uA bias, so these are upp
 - Each ngspice launch took about 130 s on the user's machine even for one op-amp (model loading), so the 18-run
   supply table took about 40 minutes.
 
+**Noise** (`run_noise.sh`; four `noise v(node) Vin dec 10 1 10Meg` analyses per launch; `predict_noise.py` solves the circuit
+with single-pole op-amps and gives the resistor-only thermal floor; the solver passes two checks: noise injected at Rs equals Rs x
+signal gain to 1e-12, and the signal gains at f0 reproduce Q). Typical corner (tt, 27 C, 1.8 V), ideal resistors, VCM, supply, bias:
+- Output noise integrated over 10 Hz-100 kHz (uV rms, HP / BP / LP / notch): c1 117.7 / 71.5 / 110.8 / 172.8; c2 134.5 / 110.9 /
+  146.9 / 170.2; c3 124.7 / 57.6 / 92.1 / 177.2. Resistor-only floor: 24-66 uV. Measured / floor = 2.0-3.5: the transistors dominate.
+- Density rises towards low frequency (flicker-like): c1 LP 3.4 uV/rtHz at 100 Hz, 1.3 at 1 kHz (floor 0.35); notch 4.4 and 1.7.
+  LP and notch (after two integrators) are worst at low frequency; BP is the quietest node, the notch the noisiest.
+- SNR for a 0.5 Vpp sine at f0, noise 10 Hz-100 kHz (LP / BP / HP): c1 64.1 / 67.9 / 63.6 dB; c2 67.8 / 70.3 / 68.6; c3 62.6 / 66.6 / 59.9
+  (resistor-only would give 71-77 dB for LP).
+- Input-referred density through the LP path at 1 kHz: 1.31 / 1.23 / 1.88 uV/rtHz (c1 / c2 / c3).
+- HP and notch outputs carry noise up to MHz: integrated 1 Hz-10 MHz 330-380 uV rms (c1).
+- ngspice's own totals agree with a trapezoid integration of the written spectra within 1.4 %.
+- Comparison with ripple: 100 mV of supply ripple must be attenuated by about 57 dB to equal the c2 LP noise (147 uV); the quiet-VCM
+  ripple gain is -69.5 dB at 1 kHz but only -41 dB at 20 kHz.
+
 ## 8. Current state
 
 The transistor-level biquad step is **finished** (`analog/sim/biquad_opamp/`; cases c1-c3 as below).
@@ -267,7 +285,7 @@ The op-amp robustness step (input range, output swing, large-signal transient wi
 dependence of THD) is also **finished** and committed (section 7).
 
 Limits of the results: ideal 10 uA op-amp bias (no real bias generator, so the bias does not follow
-the supply); no mismatch (no Monte Carlo); no noise; PSRR measured (section 7) but with the ideal bias, so real PSRR will be lower; the transient was run at
+the supply); no mismatch (no Monte Carlo); noise measured at the typical corner only and with ideal resistors, VCM, supply and bias; PSRR measured (section 7) but with the ideal bias, so real PSRR will be lower; the transient was run at
 typical conditions, 3 stress corners and a supply sweep at one corner only (not at 1.98 V and not at
 the other 42 of the 45 corner points), at one amplitude (0.5 Vpp) and at f0 only; AC filter results
 at the typical corner only.
@@ -276,7 +294,8 @@ at the typical corner only.
 
 1. DONE (Dec 2026): op-amp input-range and output-swing sweeps, closed-loop transient of the biquad
    with FFT, THD versus supply (section 7).
-2. PSRR DONE (Dec 2026, section 7). Still open: noise at 1 kHz; Monte Carlo mismatch (offset, f0/Q spread).
+2. PSRR and noise DONE (Dec 2026, section 7). Still open: Monte Carlo mismatch (offset, f0/Q spread); an op-amp-alone noise
+   breakdown (which devices dominate).
 3. Real bias generator and a VCM buffer; replace the ideal 10 uA source. Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
 4. Draw op-amp and biquad in **xschem** (nothing drawn yet; all netlists are hand-written). The
@@ -341,6 +360,9 @@ at the typical corner only.
 - Do not overwrite a run script while it is executing (bash reads the file as it runs).
 - PSRR method: PSRR = signal gain minus ripple gain, both measured in the same circuit; VCM generation is a
   parameter (`ideal`, `tracking`, `filtered`, `buffered` in `run_psrr_biquad.sh`).
+- Noise in ngspice 45.2: one session can run several `noise` analyses; the spectra plot of the i-th analysis is `noise<2i-1>` and
+  its totals plot `noise<2i>`; `setplot` to them, then `wrdata file onoise_spectrum inoise_spectrum` and `echo "RES ... $&onoise_total"`
+  work. |H| (input to node) = onoise / inoise. Check a prediction script against a known answer, not against itself.
 
 **LanEx**
 - `DIE_AREA` must be at top level (it was only in the gf180 block, so sky130 ignored it and sized
@@ -359,7 +381,8 @@ lenient error-only criterion for input range; rounded the needed summer range to
 analysis script imported scipy, which the user does not have. PSRR work: converted dB to mV wrongly twice (100 mV
 of ripple at -69.5 dB is 0.03 mV, not 0.3 mV; 95.6 dB is about 1.7 uV, not 1.3 uV); guessed that a buffered VCM
 would land within a few dB of ideal (it is 4-7 dB worse); gave a run command whose `grep -v` and `tail` hid all
-progress.
+progress. Noise work: the first self-check of the noise predictor compared a formula with itself (replaced by an injection test);
+said the measured noise would be above the resistor-only floor but did not size it (it is 2-3.5 times higher).
 
 ## 11. LanEx cockpit specifics (the new Claude cannot read these docs)
 
@@ -392,24 +415,23 @@ progress.
 
 ## 13. Immediate next step
 
-Section 9 item 2 is half done: supply rejection (PSRR) is finished (section 7). The PSRR scripts and
-`results_psrr.csv` were created after commit `463cb63`: check `git status`, and commit them together with the updated
-`docs/decisions.md` and this file if that has not happened yet. Remaining, in a suggested order (a suggestion only):
+PSRR and noise are finished (section 7). Files created after commit `84ed072` (the four noise files in `analog/sim/biquad_opamp/`
+and the updated `docs/decisions.md` and this file) must be committed: check `git status`. Remaining, in a suggested order:
 
-1. **Noise** with `.noise` on the biquad, input-referred at 1 kHz (c3 has 16 MOhm integrator resistors). Hand
-   estimate to compare with: a 16 MOhm resistor gives sqrt(4kTR) of about 0.5 uV/sqrt(Hz) at 300 K; not simulated.
-   One launch per case, so about 130 s each. The integrated output noise also gives a natural comparison level for
-   the ripple results.
-2. **Monte Carlo mismatch** (op-amp input offset, then f0 and Q spread of the biquad). The mismatch mechanism of the
-   installed sky130 models has NOT been checked: look in `$PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice` for
-   mismatch switches or `*_mm` corner sections first. Because every launch costs about 130 s, the samples must be
-   looped inside one ngspice session. The result feeds the open decision on Q trim (section 12).
-3. Optional: batch the PSRR (and range) runs into fewer launches; transient at 1.98 V and at more corner points.
+1. **Op-amp-alone noise breakdown**: the transistors dominate the biquad noise (2-3.5 x the resistor floor), so find out which devices
+   (input pair M1/M2, mirror M3/M4, tail, second stage) contribute, using a `.noise` run on the op-amp alone (input-referred density
+   versus frequency, and per-device contributions at a few frequencies). Input-pair area (flicker) and current (thermal) are the levers;
+   a larger pair costs area and may change the input range found in section 7.
+2. **Monte Carlo mismatch** (op-amp input offset, then f0 and Q spread of the biquad). The mismatch mechanism of the installed sky130
+   models has NOT been checked: look in `$PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice` for mismatch switches or `*_mm` corner
+   sections first. Every launch costs about 130 s, so loop the samples inside one ngspice session. Feeds the Q-trim decision (section 12).
+3. Optional: batch the PSRR, range and noise runs into fewer launches; noise at corners and temperatures (`run_noise.sh CORNER TEMP VDD`);
+   transient at 1.98 V and more corner points.
 4. Then the real bias generator and VCM buffer (section 9 item 3); the VCM should be a buffered quiet reference.
 
-Same working pattern as before: a template with placeholders, a run script with visible progress, expected numbers
-computed beforehand where possible, every netlist given as untested; the user runs it and pastes results. Check that
-your sandbox has ngspice before claiming anything.
+Same working pattern as before: a template with placeholders, a run script with visible progress, expected numbers computed beforehand
+where possible, every netlist given as untested; the user runs it and pastes results. Check that your sandbox has ngspice before claiming
+anything.
 
 ## 14. Opening message for the new chat (paste this)
 
@@ -418,6 +440,6 @@ your sandbox has ngspice before claiming anything.
 > in sky130A, no shuttle, using ngspice, xschem, Magic, Netgen and the LanEx flow, with the repository
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests and the large-signal biquad
-> tests and the supply-rejection (PSRR) tests are done (HEAD 463cb63 plus uncommitted PSRR files:
-> check git status), so the next step is noise at 1 kHz and Monte Carlo mismatch (section 13). Keep explaining the reasoning, and tell me clearly when something you
+> tests, the supply-rejection (PSRR) tests and the noise tests are done (HEAD 84ed072 plus uncommitted noise files:
+> check git status), so the next step is an op-amp noise breakdown and Monte Carlo mismatch (section 13). Keep explaining the reasoning, and tell me clearly when something you
 > give me is untested.
