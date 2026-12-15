@@ -103,6 +103,9 @@ verification log. Last full update: 2026-12-06.
 | Dec 2026 | Op-amp PSRR+ at 1 kHz versus supply, sf, 27 C | 55.4 / 65.0 / 68.4 / 72.6 / 74.9 / 77.9 dB at 1.62 / 1.68 / 1.71 / 1.76 / 1.80 / 1.98 V (gradual); flat within 2 dB at 20 and 100 kHz |
 | Dec 2026 | Biquad PSRR for four VCM assumptions (`analog/sim/biquad_opamp/run_psrr_biquad.sh`), c2, VDD ripple to LP at 1 kHz | quiet VCM -69.5 dB; unfiltered divider 0.0 dB; divider + 1 nF -5.5 dB; quiet reference + opamp2 buffer -64.5 dB (100 mV ripple gives 0.03 / 100 / 53 / 0.06 mV) |
 | Dec 2026 | Biquad noise, tt/27 C/1.8 V (`analog/sim/biquad_opamp/run_noise.sh`, resistor-only floor from `predict_noise.py`) | output noise 10 Hz-100 kHz: LP 110.8 / 146.9 / 92.1 uV rms for c1 / c2 / c3 (floor 36.7 / 54.5 / 34.3, ratio 2.7-3.0); BP quietest (57.6-110.9), notch noisiest (170-177); SNR for 0.5 Vpp at f0: LP 64.1 / 67.8 / 62.6 dB, BP 67.9 / 70.3 / 66.6 dB; input-referred via LP at 1 kHz 1.31 / 1.23 / 1.88 uV/rtHz |
+| Dec 2026 | Op-amp noise breakdown, follower, tt/27 C/1.8 V (`analog/sim/opamp/run_opamp_noise.sh`) | input-referred 38.7 uV rms over 10 Hz-100 kHz; 1016 / 379 / 144 nV/rtHz at 100 Hz / 1 kHz / 10 kHz, no white floor; input pair M1+M2 86-92 % of the noise power, mirror M3+M4 8-14 %, rest under 1 % |
+| Dec 2026 | Op-amp size variants, noise and margins (tt, and sf/-40 C/1.62 V) | pair x2: noise 0.75 / 0.74, M1 margin -19 / -16 mV; pair x4: 0.58 / 0.57, -38 / -31 mV; M3/M4 twice as long: 0.97 / 0.96, M1 -20 mV and offset 0.72 mV at the sf corner |
+| Dec 2026 | Biquad noise with larger input pairs (`run_noise.sh` with `LABEL`, `P_SUM`, `P_I1`, `P_I2`, `P_N`; `compare_noise.py`) | LP SNR change for c1 / c2 / c3: integrators and notch x2 +0.5 / +0.4 / +0.7 dB; all four x2 +2.2 / +2.1 / +2.0 dB; summer carries about 60-76 % of the transistor noise power |
 
 ### Findings from the verification so far
 
@@ -143,6 +146,11 @@ verification log. Last full update: 2026-12-06.
   density rises towards low frequency (flicker-like; LP and notch, after two integrators, are worst). SNR for a 0.5 Vpp sine at f0 is
   60-70 dB (about 10-11 bits). 100 mV of supply ripple would have to be attenuated by about 57 dB to equal the c2 LP noise, which
   the quiet-VCM case does at 1 kHz but not at 20 kHz. Typical corner only; ideal resistors, VCM, supply and bias.
+- Op-amp noise: the input pair is the source (86-92 % of the power), flicker-like and without a white floor up to at least 300 kHz;
+  the mirror adds 8-14 %. Doubling the input pair cuts the noise amplitude to 0.75 and costs about 16-19 mV of M1 margin (high side
+  of the input range, which is already about 0 mV at the summer in the worst corner); the tail node rises, so M5 gains margin. The
+  integrators and the notch op-amp contribute little: enlarging only them gives +0.4-0.7 dB of LP SNR, while all four give about +2 dB,
+  because the summer dominates. Lengthening M3/M4 is not worth it (3 % less noise, 20 mV of M1 margin and a 0.7 mV offset at the sf corner).
 
 ## 8. Known limitations of the results so far
 
@@ -173,6 +181,9 @@ verification log. Last full update: 2026-12-06.
   visible progress (start and done lines, counters).
 - When converting dB to millivolts, double-check: -69.5 dB of 100 mV is 0.03 mV.
 - Check a prediction script against a known answer, not against itself (the first noise self-check compared a formula with itself).
+- Per-device noise vectors in ngspice 45.2 exist only when `noise` is given `pts_per_summary`; they are in volts rms and listed twice.
+- A larger input pair RAISES the tail node (more M5 margin) and lowers M1's margin; the first prediction had the sign wrong.
+- Measure before assuming which op-amp dominates the biquad noise: the integrators were expected to, the summer does.
 
 ## 10. Open decisions
 
@@ -181,8 +192,10 @@ verification log. Last full update: 2026-12-06.
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
 - Real bias generator and a common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
   quiet reference through a buffer, not an unfiltered supply divider.
-- Noise target and op-amp input-pair sizing: the measured SNR is 60-70 dB, 10 dB worse than the resistor floor; a larger input pair
-  (flicker) or more tail current (thermal) would help but costs area and may change the input range. Decide after an op-amp noise breakdown.
+- Noise target and op-amp input-pair sizing: DECIDED for now, no change. The measured SNR is 60-70 dB (about 10 dB worse than the
+  resistor floor); all four pairs at w1=24 would add about 2 dB but cost about 16 mV of M1 margin at the summer in the worst corner.
+  Revisit if the Monte Carlo offset spread also argues for a larger pair, or if a noise target above about 70 dB is set; then sizing
+  is not enough and a lower-flicker input device type (not measured) would have to be examined, which reopens the NMOS-input choice.
 - Whether to separate the analog supply (limited by the LanEx power-net handling). The PSRR results favour it, or
   at least strong decoupling, because ripple above about 100 kHz passes the op-amps almost unattenuated.
 - Supply and temperature range to claim: the transient data (section 7) gives THD <= 0.05 % for
@@ -194,8 +207,8 @@ verification log. Last full update: 2026-12-06.
 
 1. DONE (Dec 2026, section 7): op-amp input-range and output-swing sweeps, and a large-signal
    transient of the biquad with FFT, and THD versus supply at sf, -40 C.
-2. Supply rejection and noise DONE (Dec 2026, section 7). Still open: Monte Carlo mismatch (offset, f0/Q spread) and an
-   op-amp-alone noise breakdown (which devices dominate).
+2. Supply rejection and noise (with the op-amp noise breakdown and sizing study) DONE (Dec 2026, section 7). Still open: Monte Carlo
+   mismatch (offset, f0/Q spread).
 3. Real bias generator and VCM buffer replacing the ideal 10 uA source; rebuild M5/M7/M8 from
    identical unit transistors.
 4. Draw the op-amp and biquad in xschem; biquad with trim banks and switches; corners and Monte

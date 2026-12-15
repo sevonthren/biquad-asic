@@ -1,0 +1,22 @@
+* Noise of opamp2 as a unity-gain follower, several size variants side by side in one netlist.
+* Each variant has its own copy (Xa1, Xa2, ...) with its own output; the noise analyses are run one variant at a time,
+* referred to the common input source Vp. The follower has gain 1, so output noise = input-referred noise.
+* run_opamp_noise.sh fills the tokens written between at-signs and generates the instance lines, the operating-point
+* block and the noise block. Parameters of the variants are passed on the instance lines (w1, l1, w3, l3, ...).
+.lib @MODELS@ @CORNER@
+.include @OPAMP@
+.temp @TEMP@
+
+Vdd  vdd 0 DC @VDD@
+Vcm  vcm 0 0.9
+Vp   inp 0 DC 0.9 AC 1
+@INSTANCES@
+
+.control
+  set wr_singlescale
+  set filetype=ascii
+  op
+@OPBLOCK@
+@NOISEBLOCK@
+.endc
+.end
