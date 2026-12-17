@@ -53,6 +53,8 @@ zip of it), then paste the opening message in section 14. Fill in the boxes mark
   honestly ("simulation predicts ..."). Nothing will be fabricated.
 - The user wants the SPI/digital block kept, because it makes the project mixed-signal and exercises
   the LanEx flow.
+- It is a learning project meant to show evidence of knowledge of analog circuits and their applications in VLSI. The final output is preferably just an analog
+  signal selected by a digital mux (stated Dec 2026; the digital architecture may change later).
 - Habits that keep a later shuttle possible: analog on met1-met4 only, power as wide vertical met4
   stripes, analog macro and digital control separate, modest area.
 
@@ -131,6 +133,9 @@ python3 predict_noise.py [--check]    # resistor-only noise floor, no ngspice ne
 LABEL=allx2 P_SUM="w1=24" P_I1="w1=24" P_I2="w1=24" P_N="w1=24" ./run_noise.sh   # op-amp size variant per instance (summer, int1, int2, notch)
 python3 compare_noise.py base intx2 allx2    # compare finished runs side by side
 cd ../opamp && ./run_opamp_noise.sh [CORNER TEMP VDD]   # op-amp noise, 5 size variants in one launch (about 2.5 min)
+cd ../opamp && ./run_mc_offset.sh [CORNER TEMP VDD]     # Monte Carlo op-amp offset, 5 size variants, N=200 (about 12 min); MM=0 control, SEED=n, N=...
+cd ../biquad_opamp && ./run_mc_biquad_dc.sh [CORNER TEMP VDD]   # Monte Carlo DC output offsets, 3 sizing scenarios, N=150 (about 26 min); QRA=110k / 500k for Q 0.7 / 2
+cd ../mc && ./run_mc_probe.sh off|param|libcopy [REP] [SEED]    # mismatch-switch probe (each launch about 2 min of start-up)
 ```
 
 ## 5. Design decisions (full list in docs/decisions.md)
@@ -295,6 +300,24 @@ signal gain to 1e-12, and the signal gains at f0 reproduce Q). Typical corner (t
   the wrong lever; a different input device type with lower flicker noise would be the thing to examine (a hypothesis from general
   knowledge, not measured here; it would reopen the NMOS-input decision).
 
+- Monte Carlo mismatch, typical corner (tt, 27 C, 1.8 V), ideal bias; ngspice 45.2 (details and lessons in section 10):
+  - Model: `.param mc_mm_switch=1` after the `.lib` line switches device mismatch on; `reset` in a `repeat` loop redraws; draws are independent per
+    instance. Mismatch is on `vth0`, `voff`, `toxe` with sigma = slope / sqrt(W L); our W=12, L=1 NFET pair uses `vth0_slope` 3.356 mV um, `voff` slope 7 mV um.
+    Probe (`analog/sim/mc/run_mc_probe.sh`): switch off gives exactly 0 spread; Vgs sigma of W=12 / W=48 diode-connected NFETs about 1.6 / 0.86 mV (ratio about 1.9, Pelgrom 2).
+  - Op-amp input offset (`analog/sim/opamp/run_mc_offset.sh`, follower, 200 samples, five size variants in one netlist, about 12 min): sigma (mV, +-5 %)
+    base 3.40, pair x2 2.70, pair x4 2.21, M3/M4 twice as long 2.64, pair x2 plus long mirror 2.19; systematic offsets with the switch off 0.07-0.24 mV.
+    Fit sigma^2 = a/(W1 L1) + b/(W3 L3): a = 83, b = 28 mV^2 um^2; baseline variance 66 % pair, 34 % mirror (about +-20 %); effective A of one pair
+    device 6.45 mV um against 3.36 from `vth0` alone, probably because of the `voff` term (inference, not isolated).
+  - Biquad DC output offsets (`analog/sim/biquad_opamp/run_mc_biquad_dc.sh`, transistor-level, Q = 1, 150 samples, 12 op-amps in one netlist, about 26 min):
+    with HP = o2, BP = o3, LP = 3 o1 - o2 + o3/Q, notch = 3 o4 - 3 o1 - o3/Q (o1 summer, o2 and o3 integrators, o4 notch op-amp; derived by hand, checked
+    with an independent nodal solve to 1e-5 and by this Monte Carlo), sigma in mV for HP / BP / LP / notch: all baseline 3.1 / 3.3 / 11.0 / 13.4;
+    all w1=48 2.5 / 2.1 / 7.4 / 10.2; summer + notch w1=48 3.5 / 3.1 / 8.2 / 9.5. Measured / predicted 0.90-1.13, so the four offsets are independent and the
+    DC formulas hold. 3 sigma at baseline: LP 33 mV, notch 40 mV (largest samples 30 and 44 mV). The summer carries the weight 3 in both LP and notch, so it
+    is the critical op-amp for noise, offset and margin; enlarging it costs 16-38 mV of M1 margin where the margin is about 0 (section 7 above).
+  - Unexplained: in the summer + notch scenario the sample means (LP +2.3, notch -3.1 mV) are 3-4 standard errors from zero (a +0.6 mV fluctuation of the
+    summer's mean would explain both); not repeated. Not done: other corners and temperatures, Q = 0.7 and 2, resistor and capacitor mismatch, `set rndseed` reproducibility.
+  - Proposal (not confirmed by the user): the op-amp is not changed for offset; see section 12.
+
 ## 8. Current state
 
 The transistor-level biquad step is **finished** (`analog/sim/biquad_opamp/`; cases c1-c3 as below).
@@ -310,7 +333,7 @@ The op-amp robustness step (input range, output swing, large-signal transient wi
 dependence of THD) is also **finished** and committed (section 7).
 
 Limits of the results: ideal 10 uA op-amp bias (no real bias generator, so the bias does not follow
-the supply); no mismatch (no Monte Carlo); noise measured at the typical corner only and with ideal resistors, VCM, supply and bias; PSRR measured (section 7) but with the ideal bias, so real PSRR will be lower; the transient was run at
+the supply); mismatch only for the op-amp and biquad DC offsets (tt, 27 C, 1.8 V, Q = 1), none yet for resistors and capacitors; noise measured at the typical corner only and with ideal resistors, VCM, supply and bias; PSRR measured (section 7) but with the ideal bias, so real PSRR will be lower; the transient was run at
 typical conditions, 3 stress corners and a supply sweep at one corner only (not at 1.98 V and not at
 the other 42 of the 45 corner points), at one amplitude (0.5 Vpp) and at f0 only; AC filter results
 at the typical corner only.
@@ -319,8 +342,8 @@ at the typical corner only.
 
 1. DONE (Dec 2026): op-amp input-range and output-swing sweeps, closed-loop transient of the biquad
    with FFT, THD versus supply (section 7).
-2. PSRR and noise (including the op-amp noise breakdown and the sizing study) DONE (Dec 2026, section 7). Still open: Monte Carlo
-   mismatch (offset, f0/Q spread).
+2. PSRR and noise (including the op-amp noise breakdown and the sizing study) DONE (Dec 2026, section 7). Monte Carlo of the offsets DONE
+   (Dec 2026, tt/27 C/1.8 V, Q = 1, section 7). Still open: resistor and capacitor mismatch (f0 and Q spread) and the offsets at other corners.
 3. Real bias generator and a VCM buffer; replace the ideal 10 uA source. Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
 4. Draw op-amp and biquad in **xschem** (nothing drawn yet; all netlists are hand-written). The
@@ -389,6 +412,10 @@ at the typical corner only.
   with it (`noise v(o1) Vp dec 20 10 1k 5`) it also holds one vector per noise source (51 groups here), in volts rms, each listed twice,
   named `v(onoise_total_...)` in the raw file (strip the `v(...)` wrapper). `set filetype=ascii` then `write file all` gives a parsable raw file.
 - Op-amp size variants need no netlist edit: instance parameters (`Xa1 inp o1 o1 vdd 0 opamp2 w1=24`) override the subcircuit defaults.
+- Monte Carlo with sky130A in ngspice 45.2: `.param mc_mm_switch=1` after the `.lib` line turns device mismatch on (the library sets 0 inside each corner section;
+  the later line wins); `reset` inside `repeat N` redraws all `AGAUSS` values; draws are independent per instance (also per parallel copy). The formulas are in
+  `libs.ref/sky130_fd_pr/spice/*__mismatch.corner.spice` and `*.pm3.spice`. Cost: about 110-130 s start-up plus 2.9 s per sample for five op-amps, 9.5 s for twelve.
+  Smoke-test with N=20 first. Several circuit copies share one netlist and one launch (variants as `Xa1..Xa5`). `set rndseed=N` is untested.
 - Several op-amp copies with different sizes can share one netlist and one launch (one `noise` analysis per copy).
 - Check physical signs before predicting: a larger input pair lowers Vgs, which RAISES the tail node (more M5 margin) and lowers M1's
   margin (high side of the input range).
@@ -417,7 +444,9 @@ progress. Noise work: the first self-check of the noise predictor compared a for
 said the measured noise would be above the resistor-only floor but did not size it (it is 2-3.5 times higher). Op-amp noise study:
 predicted that a larger input pair would shrink M5's headroom (the sign is the opposite; M1's high-side margin is what shrinks);
 guessed that the integrators dominate the biquad noise (the summer does); the first unit detection of the per-device vectors was
-wrong and printed misleading shares until corrected.
+wrong and printed misleading shares until corrected. Monte Carlo work: guessed a DC sample would take milliseconds (it takes 3-10 s because `reset` re-evaluates the
+models); guessed the mismatch formulas lived in `parameters/montecarlo.spice` (they are in the device model files); expected the sample means to match the systematic
+offsets everywhere (one scenario is 3-4 standard errors off, unexplained); guessed the summer's output offset weight only after deriving it (3, not 1).
 
 ## 11. LanEx cockpit specifics (the new Claude cannot read these docs)
 
@@ -436,7 +465,8 @@ wrong and printed misleading shares until corrected.
 
 ## 12. Open decisions
 
-- Four output pins versus one muxed output (four preferred, unconfirmed).
+- Four output pins versus one muxed output: the user now prefers one analog output selected by a digital mux (Dec 2026; the digital architecture may change
+  later). Mux on-resistance, linear range around 0.9 V and pad load are not yet studied; the output offsets (3 sigma about 33-40 mV at LP and notch) must fit its range.
 - Fixed Q = 1 versus a 2-bit Q select (optional; the op-amp's Q error is predictable, so decide after Monte Carlo; the user was initially confused by "Q select" versus
   "trim"; the explanation was: f0 bits do both calibration and selection, Q select is purely a choice).
 - Trim architecture (capacitor bank vs resistor + capacitor split) and number of bits.
@@ -446,24 +476,30 @@ wrong and printed misleading shares until corrected.
   supply divider. Supply decoupling or a separate analog supply is needed against ripple above about 100 kHz.
 - Op-amp input-pair sizing for noise: decided NOT to change (section 7: about +2 dB SNR for about 16 mV of M1 margin at the summer in the
   worst corner). Revisit if the Monte Carlo offset spread argues for a larger pair or a noise target above about 70 dB is set.
+- Output DC offsets: PROPOSED, not confirmed by the user: no change to the op-amp. The deliverable is an analog output of a learning and portfolio project with no
+  DC-accuracy specification; 11-13 mV (1 sigma) at LP and notch is typical of a single-ended filter without trim and is documented (section 7). The effective remedy,
+  a larger pair at the summer (and notch), costs 16-38 mV of M1 margin at the summer in the worst corner, where the margin is already about 0 mV. Alternatives:
+  AC coupling outside the chip; an offset trim (not planned); w1=48 at summer + notch only (LP 11.0 -> 8.2 mV, notch 13.4 -> 9.5 mV).
+  Revisit if a DC specification appears or corner runs show clipping.
 - Supply and temperature range to claim: THD <= 0.05 % for VDD >= 1.68 V, about 0.4 % at 1.62 V in
   the worst corner (sf, -40 C). Options: state a minimum supply of about 1.7 V, accept 0.4 % at
   -10 %, reduce the input amplitude, or resize the input pair. 1.98 V was not run in transient.
 
 ## 13. Immediate next step
 
-PSRR and noise are finished, including the op-amp noise breakdown and the sizing study (section 7). Files created after commit `84ed072`
-(the op-amp noise files in `analog/sim/opamp/`, `compare_noise.py` and the updated noise scripts in `analog/sim/biquad_opamp/`, and the
-updated `docs/decisions.md` and this file) must be committed: check `git status`. Remaining, in a suggested order:
+PSRR, noise, the op-amp offset Monte Carlo and the biquad DC-offset Monte Carlo are finished (section 7). The Monte Carlo scripts (`analog/sim/mc/`,
+`run_mc_offset.sh` and `analyze_mc_offset.py` in `analog/sim/opamp/`, `run_mc_biquad_dc.sh` and `analyze_mc_biquad_dc.py` in `analog/sim/biquad_opamp/`) and the
+updated `docs/decisions.md` and this file must be committed: check `git status`. Remaining, in a suggested order:
 
-1. **Monte Carlo mismatch** (op-amp input offset, then f0 and Q spread of the biquad). The mismatch mechanism of the installed sky130
-   models has NOT been checked: look in `$PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice` for mismatch switches or `*_mm` corner
-   sections first. Every launch costs about 130 s, so loop the samples inside one ngspice session. The result feeds the Q-trim decision
-   (section 12). The input pair is the dominant noise source, so a larger pair would also reduce its offset spread (area), which is a
-   second reason to look at the sizing again once the mismatch numbers are known.
-2. Optional: batch the PSRR, range and noise runs into fewer launches; noise at corners and temperatures; transient at 1.98 V and more
-   corner points.
-3. Then the real bias generator and VCM buffer (section 9 item 3); the VCM should be a buffered quiet reference.
+1. **Resistor and capacitor mismatch, then the f0 and Q spread of the biquad.** First find out how the real R and C will be built (poly resistor type,
+   MIM or MOM capacitor) and whether the PDK models carry mismatch for them: `sed -n 1,30p $PDK_ROOT/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice`
+   and `grep -n -i "mc_mm_switch\|agauss" $PDK_ROOT/sky130A/libs.tech/ngspice/r+c/*.spice` (there is an `r+c.mrp1monte.spice`). The op-amp part of the Q error is
+   predictable; the divider ratio and the two integrator time constants are what mismatch changes. The result feeds the Q-trim decision and the trim range (section 12).
+   Absolute process spread of R and C (corners) is a separate effect that the f0 trim has to absorb.
+2. Optional: offsets at a worst corner (sf, -40 C, 1.62 V; cost 110 s plus 9.5 s per sample), together with the large-signal test, to see whether offset plus
+   swing clips; N=500 to settle the unexplained sample means and the tails; the `set rndseed` reproducibility test (`./run_mc_probe.sh param 3 42` twice).
+3. Optional: batch the PSRR, range and noise runs into fewer launches; noise at corners and temperatures; transient at 1.98 V and more corner points.
+4. Then the real bias generator and VCM buffer (section 9 item 3); the VCM should be a buffered quiet reference.
 
 Same working pattern as before: a template with placeholders, a run script with visible progress, expected numbers computed beforehand
 where possible, every netlist given as untested; the user runs it and pastes results. Check that your sandbox has ngspice before claiming
@@ -475,7 +511,6 @@ anything.
 > beginner-level mixed-signal chip project: an SPI-controlled KHN biquad (LP/HP/BP/notch, 1-20 kHz)
 > in sky130A, no shuttle, using ngspice, xschem, Magic, Netgen and the LanEx flow, with the repository
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
-> and `git status` before continuing. The op-amp range/swing tests and the large-signal biquad
-> tests, the supply-rejection (PSRR) tests and the noise tests (including the op-amp noise study) are done (HEAD 84ed072 plus
-> uncommitted noise-study files: check git status), so the next step is Monte Carlo mismatch (section 13). Keep explaining the reasoning, and tell me clearly when something you
-> give me is untested.
+> and `git status` before continuing. The op-amp range/swing tests, the large-signal biquad tests, the supply-rejection (PSRR) tests, the noise tests
+> and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The next step is resistor and capacitor
+> mismatch for the f0 and Q spread (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
