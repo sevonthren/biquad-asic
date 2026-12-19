@@ -37,7 +37,7 @@ verification log. Last full update: 2026-12-06.
 - Trim: about 7 bits for f0 (process spread untrimmed about -18 % to +28 % at 3 sigma for R +-20 %,
   C +-10 %), switches at the virtual-ground node, transmission gates (NMOS-only is too weak near
   0.9 V). Q select: 2 bits (optional; fixing Q = 1 is acceptable).
-- Outputs: four separate pins preferred (no analog mux in the signal path). Not yet confirmed.
+- Outputs: four separate pins (no analog mux in the signal path); confirmed by the user in Dec 2026 after briefly considering one muxed output.
 
 ## 4. Op-amp (current design: `analog/sim/opamp/opamp_2stage.spice`)
 
@@ -109,6 +109,8 @@ verification log. Last full update: 2026-12-06.
 | Dec 2026 | Mismatch model probe (`analog/sim/mc/run_mc_probe.sh`, ngspice 45.2) | `.param mc_mm_switch=1` after the `.lib` line switches device mismatch on (a library copy with the switch set to 1 gives the same); switch off: spread exactly 0; `reset` in a loop redraws the draws; instances are independent; 20 + 20 diode-connected NFETs (W=12 at 10 uA and W=48 at 40 uA, L=1): Vgs sigma about 1.6 and 0.86 mV (pooled over 6 repeats of 20), ratio about 1.9 (Pelgrom: 2). Whether `set rndseed` makes a run reproducible was not tested |
 | Dec 2026 | Op-amp input offset Monte Carlo, tt/27 C/1.8 V, follower, 200 samples (`analog/sim/opamp/run_mc_offset.sh`) | sigma (mV, error about 5 %): base 3.40, pair x2 2.70, pair x4 2.21, M3/M4 twice as long 2.64, pair x2 and mirror 2.19; means within 1.5 standard errors of the systematic offsets (0.07-0.24 mV); fit sigma^2 = a/(W1 L1) + b/(W3 L3): a = 83, b = 28 mV^2 um^2, baseline variance 66 % pair / 34 % mirror (split about +-20 %); effective A of one pair device 6.45 mV um against 3.36 from `vth0` alone |
 | Dec 2026 | Biquad DC output offsets, transistor-level, Q = 1, tt/27 C/1.8 V, 150 samples, three op-amp sizings (`analog/sim/biquad_opamp/run_mc_biquad_dc.sh`) | sigma (mV) HP / BP / LP / notch: all baseline 3.1 / 3.3 / 11.0 / 13.4; all w1=48 2.5 / 2.1 / 7.4 / 10.2; summer + notch w1=48 3.5 / 3.1 / 8.2 / 9.5. Measured / predicted 0.90-1.13 (prediction: op-amp sigmas with LP = 3 o1 - o2 + o3/Q, notch = 3 o4 - 3 o1 - o3/Q) |
+| Dec 2026 | Resistor and MIM mismatch probe (`analog/sim/mc/run_mc_rc_probe.sh`, ngspice 45.2, 10 repeats x 20 devices per size) | measured / formula sigma (error about 0.05): xhigh poly w = 0.69 / 1.41 / 2.85 um (l/w 50 / 100 / 25) 0.92 / 1.06 / 1.09, MIM 10 x 10 and 20 x 20 um 0.96 / 1.00. So resistor sigma = 0.0347 / sqrt(w l) (body term) and capacitor sigma = 0.028 / sqrt(w l), w and l in um. Fits: rsh = 2001 ohm/sq, end resistance 182 ohm in total, MIM 2.00 fF/um^2 plus 0.161 fF/um of perimeter |
+| Dec 2026 | f0, Q and notch spread from resistor and capacitor mismatch (`model/mismatch_rc.py`, closed form for ideal op-amps, checked against a nodal solve to 4e-7 and by Monte Carlo of the formulas; PDK sigmas above, body term only) | all resistors 0.69 um wide: sigma f0 about 0.5 %, sigma Q 0.6-0.7 %, notch depth at f0 median -34 to -44 dB (Q 2 to 0.7), 90th percentile 8 dB worse; summer, divider and notch resistors 1.41 um: 0.25-0.31 % and 0.29-0.39 %, depth -41 to -50 dB; 2.85 um: 0.13-0.22 % and 0.15-0.25 %. Almost independent of f0 (1, 5, 20 kHz) |
 
 ### Findings from the verification so far
 
@@ -119,7 +121,7 @@ verification log. Last full update: 2026-12-06.
   +0.34 % (c1), +3.37 % (c2, the stress case at 20 kHz / Q 2), -0.01 % (c3); f0 shift
   -0.21 %, -0.47 %, -0.14 %. The Q error is systematic and its corner-to-corner spread is small
   (c2: 2.75 % typical to 3.37 % worst), so it can be pre-compensated in the divider (set Q a few
-  percent low) instead of trimmed. A Q trim is therefore optional; decide after Monte Carlo.
+  percent low) instead of trimmed. A Q trim is therefore optional; the Monte Carlo mismatch (section 7) gives sigma(Q) of 0.3-0.7 %, so no Q trim is needed for mismatch.
 - Input range: the DC error alone is a poor criterion (typical corner: error < 10 mV down to
   0.074 V, but M5 leaves saturation below 0.738 V and the tail current halves). The usable range is
   where the error is small AND every device is saturated; `analyze_range.py` reports that.
@@ -164,12 +166,20 @@ verification log. Last full update: 2026-12-06.
   summer is therefore the critical op-amp three times over: noise (60-76 % of the transistor noise), offset (weight 3) and the tightest
   M1 margin. Typical corner and Q = 1 only. In the summer + notch scenario the sample means (LP +2.3 mV, notch -3.1 mV) are 3-4 standard
   errors from zero and unexplained (one fluctuation of the summer's sample mean would account for both).
+- Resistor and capacitor mismatch (model level, Dec 2026): the PDK carries mismatch for `res_xhigh_po*` and `cap_mim_m3_1` in their own model files (the library's
+  `r+c.mrp1monte.spice` include is commented out and covers plain poly only); the probe confirmed sigma_R = 0.0347 / sqrt(w l) and sigma_C = 0.028 / sqrt(w l). With
+  omega0 = sqrt(b / (t1 t2)) and Q = sqrt(b t1 / t2) / (G k), b = Rf/Rlp, G = 1 + Rf/Rin + Rf/Rlp, k = Rb / (Ra + Rb), about 96 % of the f0 variance comes from the
+  three summing resistors and about 78 % of the Q variance (Q = 1) from the two divider resistors; capacitor mismatch is negligible (0.04 % for one 10 pF capacitor) and
+  the integrator resistors are well matched because they are long. Q depends only on ratios of same-type parts, so the absolute R and C spread that the f0 trim absorbs
+  mostly cancels in Q. Matching improves as 1/w for a fixed value (area as w squared): body area of the 8 small resistors about 210 um^2 at w = 0.69 um, 890 at 1.41, 3650 at 2.85,
+  against about 10000 um^2 for two 10 pF MIM capacitors and 380-7600 um^2 for the integrator resistors (20 kHz to 1 kHz). Not covered: the real op-amp's deterministic Q error, the
+  resistor end-resistance mismatch (not visible in the probe), gradients, layout parasitics, any circuit-level ngspice run with mismatched resistors.
 
 ## 8. Known limitations of the results so far
 
 - Ideal 10 uA bias source in the op-amp (real bias will add spread).
 - Filter AC run only at the typical corner; large-signal transient at typical conditions and 3
-  stress corners only. Monte Carlo mismatch only for the op-amp offset and the biquad DC offsets (tt, 27 C, 1.8 V, Q = 1, ideal bias), none yet for resistors and capacitors (f0 and Q spread) or at other corners; noise only at the typical corner; supply rejection (section 7) was measured with the ideal bias, so real PSRR will be lower.
+  stress corners only. Monte Carlo mismatch only for the op-amp offset and the biquad DC offsets (tt, 27 C, 1.8 V, Q = 1, ideal bias), resistors and capacitors only at the model level (ideal op-amps, body term, no layout effects) and not in ngspice at circuit level, no offsets at other corners; noise only at the typical corner; supply rejection (section 7) was measured with the ideal bias, so real PSRR will be lower.
   Input range, output swing and distortion have been checked (section 7) with the ideal bias.
 - No xschem schematics yet: all netlists are hand-written text.
 - Simulation with foundry models is good for trends and comparisons, weaker for absolute noise
@@ -202,13 +212,15 @@ verification log. Last full update: 2026-12-06.
   (`libs.ref/sky130_fd_pr/spice/*__mismatch.corner.spice` and `*.pm3.spice`), not in `parameters/montecarlo.spice` (the first guess).
 - A DC Monte Carlo sample is NOT cheap: about 2.9 s for five op-amps and 9.5 s for twelve, on top of 110-130 s start-up, because `reset`
   re-evaluates the models (the first estimate was milliseconds). Test with N=20 before a long run.
+- Resistor and capacitor mismatch lives in the device model files (`libs.ref/sky130_fd_pr/spice/sky130_fd_pr__res_xhigh_po*.model.spice`, `__cap_mim_m3_1.model.spice`), not in the
+  library file that was commented out. Measure sigma in ngspice rather than trusting a formula reading (the probe agreed within 10 %). Probe pitfalls: equal l/w values make a
+  sheet and end resistance fit degenerate; a sorted, truncated error summary hid the first error (print errors in order of occurrence); the first version of the probe (an AC
+  point pair with indexed complex vectors) produced no data, the version with `op` for resistors and a single-point `ac` for capacitors worked.
 
 ## 10. Open decisions
 
-- Four output pins versus one muxed output. The user now prefers a single analog output selected by a digital mux (Dec 2026; the digital
-  architecture may change later). The mux's on-resistance, its linear range around 0.9 V and the pad load are not yet studied; the output
-  DC offsets (3 sigma about 33 mV at LP and 40 mV at the notch, Q = 1) must fit inside the mux range.
-- Fixed Q = 1 versus the 2-bit Q select (the op-amp Q error is predictable; decide after Monte Carlo).
+- Outputs: DECIDED, four separate pins (section 3). The digital block (SPI) only sets trim, range, Q select and output enables.
+- Fixed Q = 1 versus the 2-bit Q select: the op-amp Q error is predictable and mismatch gives sigma(Q) of only 0.3-0.7 %, so no Q trim is needed; a Q select is purely a feature choice.
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
 - Real bias generator and a common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
   quiet reference through a buffer, not an unfiltered supply divider.
@@ -216,11 +228,14 @@ verification log. Last full update: 2026-12-06.
   resistor floor); all four pairs at w1=24 would add about 2 dB but cost about 16 mV of M1 margin at the summer in the worst corner.
   Revisit if the Monte Carlo offset spread also argues for a larger pair, or if a noise target above about 70 dB is set; then sizing
   is not enough and a lower-flicker input device type (not measured) would have to be examined, which reopens the NMOS-input choice.
-- Output DC offsets (Dec 2026, section 7): PROPOSED, not yet confirmed by the user: no change to the op-amp. The deliverable is an analog output of a
+- Output DC offsets (Dec 2026, section 7): PROPOSED, not yet confirmed by the user: no change to the op-amp. The deliverable is four analog output pins of a
   learning and portfolio project with no DC-accuracy specification; 11-13 mV (1 sigma) at LP and notch is typical of a single-ended filter
   without trim and is documented here. The effective remedy, a larger pair at the summer (and notch), costs about 16-38 mV of M1 margin at the
   summer in the worst corner, where the margin is already about 0 mV. Alternatives: AC coupling outside the chip; an offset trim (not planned);
   w1=48 at summer + notch only (LP 11.0 -> 8.2 mV, notch 13.4 -> 9.5 mV). Revisit if a DC specification appears or if corner runs show clipping.
+- Width of the summer, divider and notch resistors (Dec 2026): PROPOSED, not confirmed: w = 1.41 um (`res_xhigh_po_1p41`): sigma(f0) 0.25-0.31 %, sigma(Q) 0.29-0.39 %, about
+  890 um^2 of resistor body for the 8 resistors against about 10000 um^2 of MIM capacitor. 0.69 um gives about 0.5 % and 0.6-0.7 % at 210 um^2; 2.85 um gives 0.13-0.22 % and
+  0.15-0.25 % at 3650 um^2; beyond that the integrators and capacitors set a floor. Resistor value from the model: R = 2001 ohm/sq x l/w + 182 ohm (trim bank not included).
 - Whether to separate the analog supply (limited by the LanEx power-net handling). The PSRR results favour it, or
   at least strong decoupling, because ripple above about 100 kHz passes the op-amps almost unattenuated.
 - Supply and temperature range to claim: the transient data (section 7) gives THD <= 0.05 % for
@@ -232,8 +247,8 @@ verification log. Last full update: 2026-12-06.
 
 1. DONE (Dec 2026, section 7): op-amp input-range and output-swing sweeps, and a large-signal
    transient of the biquad with FFT, and THD versus supply at sf, -40 C.
-2. Supply rejection and noise (with the op-amp noise breakdown and sizing study) DONE (Dec 2026, section 7). Monte Carlo of the offsets DONE
-   (Dec 2026, tt/27 C/1.8 V, Q = 1, section 7). Still open: resistor and capacitor mismatch (f0 and Q spread) and the offsets at other corners.
+2. Supply rejection and noise (with the op-amp noise breakdown and sizing study) DONE (Dec 2026, section 7). Monte Carlo of the offsets and the resistor and capacitor
+   mismatch (model level) DONE (Dec 2026, section 7). Still open: the offsets at other corners and an optional circuit-level ngspice check of the resistor mismatch.
 3. Real bias generator and VCM buffer replacing the ideal 10 uA source; rebuild M5/M7/M8 from
    identical unit transistors.
 4. Draw the op-amp and biquad in xschem; biquad with trim banks and switches; corners and Monte
