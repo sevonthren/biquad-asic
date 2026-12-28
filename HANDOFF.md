@@ -319,7 +319,7 @@ signal gain to 1e-12, and the signal gains at f0 reproduce Q). Typical corner (t
     is the critical op-amp for noise, offset and margin; enlarging it costs 16-38 mV of M1 margin where the margin is about 0 (section 7 above).
   - Unexplained: in the summer + notch scenario the sample means (LP +2.3, notch -3.1 mV) are 3-4 standard errors from zero (a +0.6 mV fluctuation of the
     summer's mean would explain both); not repeated. Not done: other corners and temperatures, Q = 0.7 and 2, resistor and capacitor mismatch, `set rndseed` reproducibility.
-  - Proposal (not confirmed by the user): the op-amp is not changed for offset; see section 12.
+  - Decided by the user (Dec 2026): the op-amp is not changed for offset; see section 12.
 - Resistor and capacitor mismatch (Dec 2026), PDK probe and model-level spread:
   - PDK: the library's `r+c.mrp1monte.spice` include is commented out (`*.include` in `sky130_fd_pr__model__r+c.model.spice`) and covers only plain poly `res_generic_po`, not our device.
     `sky130_fd_pr__res_xhigh_po*` and `sky130_fd_pr__cap_mim_m3_1` carry mismatch in their own files under `libs.ref/sky130_fd_pr/spice/`, switched by the same `mc_mm_switch`.
@@ -336,7 +336,7 @@ signal gain to 1e-12, and the signal gains at f0 reproduce Q). Typical corner (t
   - Areas (resistor body w x l only, rsh 2001 ohm/sq, no spacing or heads): the 8 small resistors about 210 um^2 at w = 0.69 um, 890 at 1.41, 3650 at 2.85; integrator resistors 7600 / 1500 / 380 um^2
     at 1 / 5 / 20 kHz (w = 0.69 um); two 10 pF MIM capacitors about 10000 um^2 (2 fF/um^2): the capacitors dominate.
   - Not done: the real op-amp's deterministic Q error is not in this model (it is in `model/biquad_model.py`); no gradients, layout parasitics, circuit-level ngspice run with mismatched resistors,
-    MIM series resistance, trimmed capacitor bank. Proposal (not confirmed by the user): the summer, divider and notch resistors at w = 1.41 um (section 12).
+    MIM series resistance, trimmed capacitor bank. Decided by the user: the summer, divider and notch resistors at w = 1.41 um (section 12).
 
 ## 8. Current state
 
@@ -498,10 +498,16 @@ offsets everywhere (one scenario is 3-4 standard errors off, unexplained); guess
   supply divider. Supply decoupling or a separate analog supply is needed against ripple above about 100 kHz.
 - Op-amp input-pair sizing for noise: decided NOT to change (section 7: about +2 dB SNR for about 16 mV of M1 margin at the summer in the
   worst corner). Revisit if the Monte Carlo offset spread argues for a larger pair or a noise target above about 70 dB is set.
-- Width of the summer, divider and notch resistors (Dec 2026): PROPOSED, not confirmed: w = 1.41 um (`res_xhigh_po_1p41`): sigma(f0) 0.25-0.31 %, sigma(Q) 0.29-0.39 %, about 890 um^2 of resistor
-  body for the 8 resistors against about 10000 um^2 of MIM capacitor. 0.69 um gives about 0.5 % and 0.6-0.7 % at 210 um^2; 2.85 um gives 0.13-0.22 % and 0.15-0.25 % at 3650 um^2; beyond that
-  the integrators and capacitors set a floor. Resistor value from the model: R = 2001 ohm/sq x l/w + 182 ohm (trim bank not included).
-- Output DC offsets: PROPOSED, not confirmed by the user: no change to the op-amp. The deliverable is four analog output pins of a learning and portfolio project with no
+- Width of the summer, divider and notch resistors: DECIDED by the user (Dec 2026): option B, all eight at w = 1.41 um (`res_xhigh_po_1p41`), Q = 1, f0 = 5 kHz, integrators 0.69 um, body area
+  of the 8 resistors only: sigma f0 0.26 %, Q 0.33 %, notch frequency 0.26 %, notch depth at f0 -47 dB median / -39 dB 90th percentile, 894 um^2. Compared options (summer / divider / notch, um):
+  A 0.69 / 0.69 / 0.69 gives 0.51 / 0.66 / 0.51 % and -40 / -33 dB at 214 um^2; C 1.41 / 1.41 / 0.69 gives 0.26 / 0.33 / 0.51 % and -43 / -35 dB at 668 um^2 (notch resistors matter as much as the summer for the
+  notch frequency and depth: about 50 % of the depth error each); D 1.41 / 2.85 / 0.69 gives Q 0.22 % at 1587 um^2; E 2.85 / 2.85 / 0.69 gives 0.15 / 0.18 / 0.51 % at 2507 um^2; F all 2.85 gives
+  0.15 / 0.18 / 0.15 % and -53 / -45 dB at 3653 um^2. Reasons: halves every spread against A for about 680 um^2; F buys little more (the integrators, about 0.13 % each, set a floor); one resistor cell
+  makes common-centroid layout simpler. Design notes: R = 2001 ohm/sq x l/w + 182 ohm, so l is about 70.3 um for 100 kOhm and about 140.8 um for 200 kOhm (hand arithmetic, to be checked in
+  simulation); build the divider's 200 kOhm as TWO identical series copies of the 100 kOhm resistor so the ratio is exactly 2 despite the end resistance (use dummies and common centroid in layout).
+  Natural Q values for unit-ratio dividers (Ra/Rb = 3Q - 1): 2/3, 1, 4/3, 5/3, 2; a 2-bit Q select would be cleanest if it picks from these (a note for the Q-select decision, not a decision).
+  Not covered: area overhead of spacing, contact heads and dummies (unknown factor), gradients, 1/f noise of poly.
+- Output DC offsets: DECIDED by the user (Dec 2026): no change to the op-amp. The deliverable is four analog output pins of a learning and portfolio project with no
   DC-accuracy specification; 11-13 mV (1 sigma) at LP and notch is typical of a single-ended filter without trim and is documented (section 7). The effective remedy,
   a larger pair at the summer (and notch), costs 16-38 mV of M1 margin at the summer in the worst corner, where the margin is already about 0 mV. Alternatives:
   AC coupling outside the chip; an offset trim (not planned); w1=48 at summer + notch only (LP 11.0 -> 8.2 mV, notch 13.4 -> 9.5 mV).
@@ -516,7 +522,7 @@ PSRR, noise, the op-amp offset Monte Carlo and the biquad DC-offset Monte Carlo 
 `run_mc_offset.sh` and `analyze_mc_offset.py` in `analog/sim/opamp/`, `run_mc_biquad_dc.sh` and `analyze_mc_biquad_dc.py` in `analog/sim/biquad_opamp/`, `model/mismatch_rc.py`) and the
 updated `docs/decisions.md` and this file must be committed: check `git status`. Remaining, in a suggested order:
 
-1. **Resistor and capacitor mismatch is DONE at the model level (section 7).** Decide the width of the summer, divider and notch resistors (proposal 1.41 um, section 12).
+1. **Resistor and capacitor mismatch is DONE at the model level (section 7), and the width of the summer, divider and notch resistors is DECIDED: all eight at 1.41 um (section 12).**
 2. Optional: a circuit-level check of the resistor mismatch: replace the ideal resistors of the behavioural or the transistor-level biquad netlist by `res_xhigh_po_*` subcircuits
    (R = 2001 ohm/sq x l/w + 182 ohm) with `mc_mm_switch=1` and compare the f0, Q and notch spread with `model/mismatch_rc.py`. Expect a long run; the library start-up alone is about 2 min.
 3. Optional: offsets at a worst corner (sf, -40 C, 1.62 V; cost 110 s plus 9.5 s per sample), together with the large-signal test, to see whether offset plus
@@ -535,5 +541,5 @@ anything.
 > in sky130A, no shuttle, using ngspice, xschem, Magic, Netgen and the LanEx flow, with the repository
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests, the large-signal biquad tests, the supply-rejection (PSRR) tests, the noise tests
-> and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The resistor and capacitor mismatch (f0 and Q spread, model level) is also done. The next step is the
-> small-resistor width decision and then the bias generator and VCM buffer (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
+> and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The resistor and capacitor mismatch (f0 and Q spread, model level) is also done. The small-resistor
+> width is decided (all eight at 1.41 um). The next step is the bias generator and VCM buffer (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.

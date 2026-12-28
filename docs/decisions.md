@@ -228,14 +228,20 @@ verification log. Last full update: 2026-12-06.
   resistor floor); all four pairs at w1=24 would add about 2 dB but cost about 16 mV of M1 margin at the summer in the worst corner.
   Revisit if the Monte Carlo offset spread also argues for a larger pair, or if a noise target above about 70 dB is set; then sizing
   is not enough and a lower-flicker input device type (not measured) would have to be examined, which reopens the NMOS-input choice.
-- Output DC offsets (Dec 2026, section 7): PROPOSED, not yet confirmed by the user: no change to the op-amp. The deliverable is four analog output pins of a
+- Output DC offsets (Dec 2026, section 7): DECIDED by the user: no change to the op-amp. The deliverable is four analog output pins of a
   learning and portfolio project with no DC-accuracy specification; 11-13 mV (1 sigma) at LP and notch is typical of a single-ended filter
   without trim and is documented here. The effective remedy, a larger pair at the summer (and notch), costs about 16-38 mV of M1 margin at the
   summer in the worst corner, where the margin is already about 0 mV. Alternatives: AC coupling outside the chip; an offset trim (not planned);
   w1=48 at summer + notch only (LP 11.0 -> 8.2 mV, notch 13.4 -> 9.5 mV). Revisit if a DC specification appears or if corner runs show clipping.
-- Width of the summer, divider and notch resistors (Dec 2026): PROPOSED, not confirmed: w = 1.41 um (`res_xhigh_po_1p41`): sigma(f0) 0.25-0.31 %, sigma(Q) 0.29-0.39 %, about
-  890 um^2 of resistor body for the 8 resistors against about 10000 um^2 of MIM capacitor. 0.69 um gives about 0.5 % and 0.6-0.7 % at 210 um^2; 2.85 um gives 0.13-0.22 % and
-  0.15-0.25 % at 3650 um^2; beyond that the integrators and capacitors set a floor. Resistor value from the model: R = 2001 ohm/sq x l/w + 182 ohm (trim bank not included).
+- Width of the summer, divider and notch resistors: DECIDED by the user (Dec 2026): option B, all eight at w = 1.41 um (`res_xhigh_po_1p41`), Q = 1, f0 = 5 kHz, integrators 0.69 um, body area
+  of the 8 resistors only: sigma f0 0.26 %, Q 0.33 %, notch frequency 0.26 %, notch depth at f0 -47 dB median / -39 dB 90th percentile, 894 um^2. Compared options (summer / divider / notch, um):
+  A 0.69 / 0.69 / 0.69 gives 0.51 / 0.66 / 0.51 % and -40 / -33 dB at 214 um^2; C 1.41 / 1.41 / 0.69 gives 0.26 / 0.33 / 0.51 % and -43 / -35 dB at 668 um^2 (notch resistors matter as much as the summer for the
+  notch frequency and depth: about 50 % of the depth error each); D 1.41 / 2.85 / 0.69 gives Q 0.22 % at 1587 um^2; E 2.85 / 2.85 / 0.69 gives 0.15 / 0.18 / 0.51 % at 2507 um^2; F all 2.85 gives
+  0.15 / 0.18 / 0.15 % and -53 / -45 dB at 3653 um^2. Reasons: halves every spread against A for about 680 um^2; F buys little more (the integrators, about 0.13 % each, set a floor); one resistor cell
+  makes common-centroid layout simpler. Design notes: R = 2001 ohm/sq x l/w + 182 ohm, so l is about 70.3 um for 100 kOhm and about 140.8 um for 200 kOhm (hand arithmetic, to be checked in
+  simulation); build the divider's 200 kOhm as TWO identical series copies of the 100 kOhm resistor so the ratio is exactly 2 despite the end resistance (use dummies and common centroid in layout).
+  Natural Q values for unit-ratio dividers (Ra/Rb = 3Q - 1): 2/3, 1, 4/3, 5/3, 2; a 2-bit Q select would be cleanest if it picks from these (a note for the Q-select decision, not a decision).
+  Not covered: area overhead of spacing, contact heads and dummies (unknown factor), gradients, 1/f noise of poly.
 - Whether to separate the analog supply (limited by the LanEx power-net handling). The PSRR results favour it, or
   at least strong decoupling, because ripple above about 100 kHz passes the op-amps almost unattenuated.
 - Supply and temperature range to claim: the transient data (section 7) gives THD <= 0.05 % for
