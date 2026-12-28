@@ -528,7 +528,24 @@ updated `docs/decisions.md` and this file must be committed: check `git status`.
 3. Optional: offsets at a worst corner (sf, -40 C, 1.62 V; cost 110 s plus 9.5 s per sample), together with the large-signal test, to see whether offset plus
    swing clips; N=500 to settle the unexplained sample means and the tails; the `set rndseed` reproducibility test (`./run_mc_probe.sh param 3 42` twice).
 4. Optional: batch the PSRR, range and noise runs into fewer launches; noise at corners and temperatures; transient at 1.98 V and more corner points.
-5. Then the real bias generator and VCM buffer (section 9 item 3); the VCM should be a buffered quiet reference.
+5. **NEXT (agreed Dec 2026): the real bias generator and VCM buffer, by the hybrid route described below.**
+
+### Plan for the bias generator and VCM buffer (hybrid route, agreed Dec 2026)
+
+Current bias (`analog/sim/opamp/opamp_2stage.spice`): an ideal 10 uA source `Ibias` into the diode-connected M8 (W5 L1), mirrored into the tail M5 (W5 L1, about 10 uA) and the second-stage sink M7
+(five parallel copies of W13 L1, a much larger current); M6 is ten parallel copies of W10 L0.5. `ib` is a subcircuit parameter (default 10u), so an instance override such as `ib=8u` works like the size
+variants (no netlist edit). HANDOFF section 9 item 3 asks that M5, M7 and M8 be rebuilt from identical unit transistors (the simulated mirror ratio was 17x, not 13x). All results so far assume this
+ideal bias, so the PSRR and noise numbers are upper bounds.
+
+The job: a current of about 10 uA from the 1.8 V rail (1.62 to 1.98 V over supply tolerance), with little dependence on supply and temperature, distributed to four op-amps, plus a VCM (0.9 V) that is a
+quiet reference through a buffer (section 7: an unfiltered divider fails; a buffered quiet VCM is 4-7 dB worse than a perfect one). Topology candidates, not yet designed or simulated:
+(a) resistor-referenced current, I = (Vdd - Vgs) / R: simple, but my rough arithmetic says about +-15 % over 1.62-1.98 V (untested); (b) self-biased beta multiplier with a start-up circuit: much less
+supply-sensitive to first order, temperature dependence through mobility; (c) a bandgap is too heavy for this project. An external bias pin was not considered.
+
+Hybrid route: (1) explore the topology in ngspice netlists (cheap iterations), reusing the existing benches with the generator in place of `Ibias`; (2) draw the settled op-amp plus bias in xschem, export the
+netlist and check that it reproduces the known numbers (tt/27 C/1.8 V: gain 76.5 dB, unity-gain frequency 7.3 MHz, phase margin 71 deg, input offset sigma 3.4 mV from the Monte Carlo); (3) continue from the
+schematic (this is the first xschem work: nothing is drawn yet). Suggested first experiment: a bias-sensitivity sweep with `ib` = 8 / 10 / 12 uA (and a supply sweep) to turn "how supply-independent must the bias be"
+into a number before choosing the topology.
 
 Same working pattern as before: a template with placeholders, a run script with visible progress, expected numbers computed beforehand
 where possible, every netlist given as untested; the user runs it and pastes results. Check that your sandbox has ngspice before claiming
@@ -542,4 +559,4 @@ anything.
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests, the large-signal biquad tests, the supply-rejection (PSRR) tests, the noise tests
 > and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The resistor and capacitor mismatch (f0 and Q spread, model level) is also done. The small-resistor
-> width is decided (all eight at 1.41 um). The next step is the bias generator and VCM buffer (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
+> width is decided (all eight at 1.41 um). The next step is the bias generator and VCM buffer by the hybrid route (ngspice exploration, then xschem; section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
