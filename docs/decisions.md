@@ -222,7 +222,7 @@ verification log. Last full update: 2026-12-06.
 - Outputs: DECIDED, four separate pins (section 3). The digital block (SPI) only sets trim, range, Q select and output enables.
 - Fixed Q = 1 versus the 2-bit Q select: the op-amp Q error is predictable and mismatch gives sigma(Q) of only 0.3-0.7 %, so no Q trim is needed; a Q select is purely a feature choice.
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
-- Real bias generator and a common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
+- Bias generator DECIDED (section 12). Open: the common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
   quiet reference through a buffer, not an unfiltered supply divider.
 - Noise target and op-amp input-pair sizing: DECIDED for now, no change. The measured SNR is 60-70 dB (about 10 dB worse than the
   resistor floor); all four pairs at w1=24 would add about 2 dB but cost about 16 mV of M1 margin at the summer in the worst corner.
@@ -255,10 +255,61 @@ verification log. Last full update: 2026-12-06.
    transient of the biquad with FFT, and THD versus supply at sf, -40 C.
 2. Supply rejection and noise (with the op-amp noise breakdown and sizing study) DONE (Dec 2026, section 7). Monte Carlo of the offsets and the resistor and capacitor
    mismatch (model level) DONE (Dec 2026, section 7). Still open: the offsets at other corners and an optional circuit-level ngspice check of the resistor mismatch.
-3. Real bias generator and VCM buffer replacing the ideal 10 uA source; rebuild M5/M7/M8 from
-   identical unit transistors.
+3. Bias generator: explored and decided in ngspice (section 12); still to draw, connect and re-test. VCM
+   buffer: not started. Rebuild M5/M7/M8 from identical unit transistors.
 4. Draw the op-amp and biquad in xschem; biquad with trim banks and switches; corners and Monte
    Carlo of the full filter.
 5. Layout (Magic), DRC, LVS, extraction, post-layout simulation.
 6. SPI block in RTL, cocotb tests, hardening and macro integration in LanEx.
 7. Write-up of what simulation shows and what it cannot show.
+
+## 12. Bias generator (Dec 2026, ngspice exploration, not yet drawn)
+
+### Decided
+- Topology: Vgs/R current source (I = Vgs/R) with its own start-up circuit. No bias trim.
+- Nominal 9.5 uA (tt, 27 C, 1.8 V).
+- Four separate current outputs, one per op-amp, each with 5 pF from its M8 gate node to ground.
+
+### Netlist (W/L in um; lvt = pfet_01v8_lvt)
+    M1, M2, M3a..M3d  lvt PMOS 32/2, gates on cp, sources on VDD; drains: M1 cg, M2 cp, M3x one op-amp's M8
+    M4   NMOS 30/1    d=cg g=cs s=gnd
+    M5   NMOS 30/1    d=cp g=cg s=cs
+    R    res_xhigh_po_1p41 l=43.9, cs to gnd
+    S1   pfet_01v8 0.42/8   d=su g=gnd s=VDD      (weak pull-up, about 1.4 uA)
+    S2   NMOS 30/1    d=su g=cs s=gnd             (copy of M4, switches the start-up off)
+    S3   NMOS 1/1     d=cp g=su s=cs              (kick; source on cs, NOT ground)
+Only one output was simulated; M3b..M3d are untested.
+
+### Requirement on the bias current (analog/sim/bias/run_bias_sens.py)
+Aim 8-12 uA, at most about 10 uA at 1.62 V and -40 C (M1 headroom and gain at sf). Less current costs
+bandwidth (c2 Q error 3.4 % at 10 uA, 4.1 % at 8 uA). The full 45-point table was run only in Claude's
+sandbox; the user's machine reproduced 2 points exactly.
+
+### Why Vgs/R (run_bias_gen.py, 135 points, first sizing, generic resistor; reproduced by the user)
+| | resistor from VDD | beta multiplier | Vgs/R |
+|---|---|---|---|
+| current, untrimmed (uA) | 6.3-15.9 | 5.2-24.6 | 7.6-13.7 |
+| ripple (% per volt of VDD) | 80-91 | 13-24 | 5-13 |
+
+### Results with the final sizes (user's machine matches)
+- run_bias_startup.py, 135 combinations (5 corners, 3 T, 3 VDD, R length x0.85/1/1.15): starts 135/135
+  from the dead state, from the latched state, with 1 us and 1 ms supply ramps. Without the start-up
+  circuit only 23/45 start. Current 7.39-12.55 uA. Loop phase margin >= 59.5 deg.
+- Against the op-amp table: gain >= 66.2 dB; one point 1.0 mV out of saturation (sf, -40 C, 1.62 V,
+  low R). Accepted.
+- run_bias_cap.py: worst ripple 15.6 % per volt at 1 kHz; peak up to 1 GHz 291 % without a capacitor,
+  15.7 % with 5 pF. Ideal capacitor, not the MIM model. Start-up not rerun with the capacitor.
+
+### Two faults found on the way
+- A kick transistor returned to ground latched the generator near 90 uA at cold corners.
+- M4/M5 at 10/1 and mirror 16/2 ran out of headroom (ripple up to 62 %); hence 30/1 and 32/2.
+
+### Resistor models (affects the filter too)
+- res_xhigh_po_1p41 (99.9 kOhm at l=70.3) changes only +2 % at the hh corner; the generic
+  res_xhigh_po w=1.41 (103.9 kOhm) changes +15 %. So hh/ll runs with _1p41 do not show resistor spread.
+- Keep _1p41 in the schematic; for spread tests scale its length by 0.85/1/1.15.
+- Of the simulation files outside analog/sim/bias, only the mismatch probe uses these PDK resistors.
+
+### Not yet done
+Schematic; four outputs; op-amp AC, range, PSRR and noise with the real generator; generator noise;
+mirror mismatch (Monte Carlo); MIM model for the 5 pF.

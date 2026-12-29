@@ -95,6 +95,7 @@ biquad-asic/
                 tb_biquad_tran.cir, run_tran.sh, analyze_tran.py              (ran, Dec 2026)
                 tb_biquad_psrr.cir, run_psrr_biquad.sh  (uses ../opamp/analyze_psrr.py)  (ran, Dec 2026)
                 tb_biquad_noise.cir, run_noise.sh, analyze_noise.py, predict_noise.py, compare_noise.py  (ran, Dec 2026)
+      bias/     run_bias_sens.py, run_bias_gen.py, run_bias_startup.py, run_bias_cap.py + results_*.csv  (ran, Dec 2026)
     xschem/, mag/, macro/      empty so far (no schematics drawn yet)
   rtl/                         empty (SPI block not written)
   flow/                        empty (LanEx config/overlay to be copied here, no absolute paths)
@@ -364,7 +365,7 @@ at the typical corner only.
    with FFT, THD versus supply (section 7).
 2. PSRR and noise (including the op-amp noise breakdown and the sizing study) DONE (Dec 2026, section 7). Monte Carlo of the offsets and the resistor and capacitor
    mismatch (model level) DONE (Dec 2026, section 7). Still open: the offsets at other corners and an optional circuit-level ngspice check of the resistor mismatch.
-3. Real bias generator and a VCM buffer; replace the ideal 10 uA source. Rebuild M5/M7/M8 from
+3. Bias generator explored and decided (section 13; docs/decisions.md section 12): draw, connect, re-test. Then the VCM buffer. Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
 4. Draw op-amp and biquad in **xschem** (nothing drawn yet; all netlists are hand-written). The
    user wants to learn the xschem flow.
@@ -518,38 +519,24 @@ offsets everywhere (one scenario is 3-4 standard errors off, unexplained); guess
 
 ## 13. Immediate next step
 
-PSRR, noise, the op-amp offset Monte Carlo and the biquad DC-offset Monte Carlo are finished (section 7). The Monte Carlo scripts (`analog/sim/mc/` including `run_mc_rc_probe.sh` and `analyze_mc_rc_probe.py`,
-`run_mc_offset.sh` and `analyze_mc_offset.py` in `analog/sim/opamp/`, `run_mc_biquad_dc.sh` and `analyze_mc_biquad_dc.py` in `analog/sim/biquad_opamp/`, `model/mismatch_rc.py`) and the
-updated `docs/decisions.md` and this file must be committed: check `git status`. Remaining, in a suggested order:
+The bias generator was explored in ngspice and decided: Vgs/R source with start-up, 9.5 uA nominal, no
+trim, four current outputs, 5 pF on each. Netlist, sizes, results and untested items are in
+`docs/decisions.md` section 12. Do not re-derive them.
 
-1. **Resistor and capacitor mismatch is DONE at the model level (section 7), and the width of the summer, divider and notch resistors is DECIDED: all eight at 1.41 um (section 12).**
-2. Optional: a circuit-level check of the resistor mismatch: replace the ideal resistors of the behavioural or the transistor-level biquad netlist by `res_xhigh_po_*` subcircuits
-   (R = 2001 ohm/sq x l/w + 182 ohm) with `mc_mm_switch=1` and compare the f0, Q and notch spread with `model/mismatch_rc.py`. Expect a long run; the library start-up alone is about 2 min.
-3. Optional: offsets at a worst corner (sf, -40 C, 1.62 V; cost 110 s plus 9.5 s per sample), together with the large-signal test, to see whether offset plus
-   swing clips; N=500 to settle the unexplained sample means and the tails; the `set rndseed` reproducibility test (`./run_mc_probe.sh param 3 42` twice).
-4. Optional: batch the PSRR, range and noise runs into fewer launches; noise at corners and temperatures; transient at 1.98 V and more corner points.
-5. **NEXT (agreed Dec 2026): the real bias generator and VCM buffer, by the hybrid route described below.**
+Next, in order:
+1. Draw the generator (with four outputs) and the op-amp in xschem. This is the first schematic work.
+   Export the netlist and check it against results_bias_startup.csv and the op-amp numbers (tt/27 C/1.8 V:
+   76.5 dB, 7.3 MHz, 71 deg).
+2. opamp_2stage.spice has its ideal `Ibias` inside the subcircuit: it needs a bias-current pin (or `ib=0`
+   plus access to node nb) before the generator can drive M8.
+3. Rerun op-amp AC and range, then biquad PSRR and noise with the real generator.
+4. VCM buffer (quiet reference through a buffer, section 7).
 
-### Plan for the bias generator and VCM buffer (hybrid route, agreed Dec 2026)
-
-Current bias (`analog/sim/opamp/opamp_2stage.spice`): an ideal 10 uA source `Ibias` into the diode-connected M8 (W5 L1), mirrored into the tail M5 (W5 L1, about 10 uA) and the second-stage sink M7
-(five parallel copies of W13 L1, a much larger current); M6 is ten parallel copies of W10 L0.5. `ib` is a subcircuit parameter (default 10u), so an instance override such as `ib=8u` works like the size
-variants (no netlist edit). HANDOFF section 9 item 3 asks that M5, M7 and M8 be rebuilt from identical unit transistors (the simulated mirror ratio was 17x, not 13x). All results so far assume this
-ideal bias, so the PSRR and noise numbers are upper bounds.
-
-The job: a current of about 10 uA from the 1.8 V rail (1.62 to 1.98 V over supply tolerance), with little dependence on supply and temperature, distributed to four op-amps, plus a VCM (0.9 V) that is a
-quiet reference through a buffer (section 7: an unfiltered divider fails; a buffered quiet VCM is 4-7 dB worse than a perfect one). Topology candidates, not yet designed or simulated:
-(a) resistor-referenced current, I = (Vdd - Vgs) / R: simple, but my rough arithmetic says about +-15 % over 1.62-1.98 V (untested); (b) self-biased beta multiplier with a start-up circuit: much less
-supply-sensitive to first order, temperature dependence through mobility; (c) a bandgap is too heavy for this project. An external bias pin was not considered.
-
-Hybrid route: (1) explore the topology in ngspice netlists (cheap iterations), reusing the existing benches with the generator in place of `Ibias`; (2) draw the settled op-amp plus bias in xschem, export the
-netlist and check that it reproduces the known numbers (tt/27 C/1.8 V: gain 76.5 dB, unity-gain frequency 7.3 MHz, phase margin 71 deg, input offset sigma 3.4 mV from the Monte Carlo); (3) continue from the
-schematic (this is the first xschem work: nothing is drawn yet). Suggested first experiment: a bias-sensitivity sweep with `ib` = 8 / 10 / 12 uA (and a supply sweep) to turn "how supply-independent must the bias be"
-into a number before choosing the topology.
-
-Same working pattern as before: a template with placeholders, a run script with visible progress, expected numbers computed beforehand
-where possible, every netlist given as untested; the user runs it and pastes results. Check that your sandbox has ngspice before claiming
-anything.
+Sandbox note: ngspice 42 installs with apt, and the models clone from
+github.com/efabless/skywater-pdk-libs-sky130_fd_pr (library models/sky130.lib.spice; set SKY130_LIB). Nominal
+and corner results matched the user's install. Its `_1p41` and generic xhigh resistors behave as the user's do
+at tt and hh. A launch takes about 12 s there and about 135 s or more on the user's machine.
+Keep loop-gain copies with 1 GH inductors out of transient netlists (the run never finishes).
 
 ## 14. Opening message for the new chat (paste this)
 
@@ -559,4 +546,4 @@ anything.
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests, the large-signal biquad tests, the supply-rejection (PSRR) tests, the noise tests
 > and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The resistor and capacitor mismatch (f0 and Q spread, model level) is also done. The small-resistor
-> width is decided (all eight at 1.41 um). The next step is the bias generator and VCM buffer by the hybrid route (ngspice exploration, then xschem; section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
+> width is decided (all eight at 1.41 um). The bias generator is explored and decided in ngspice; the next step is drawing it in xschem, then the VCM buffer (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
