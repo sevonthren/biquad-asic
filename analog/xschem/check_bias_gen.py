@@ -8,7 +8,7 @@ N, PL, P = "nfet_01v8", "pfet_01v8_lvt", "pfet_01v8"
 # name: (model, nodes D G S B, W, L)
 FETS = {
     "XM1": (PL, "cg cp vdd vdd", 32, 2), "XM2": (PL, "cp cp vdd vdd", 32, 2),
-    **{f"XM3{x}": (PL, f"iout{i} cp vdd vdd", 32, 2) for i, x in enumerate("abcd")},
+    **{f"XM3{x}": (PL, f"iout{i} cp vdd vdd", 32, 2) for i, x in enumerate("abcde")},
     "XM4": (N, "cg cs vss vss", 30, 1), "XM5": (N, "cp cg cs vss", 30, 1),
     "XMS1": (P, "su vss vdd vdd", 0.42, 8), "XMS2": (N, "su cs vss vss", 30, 1),
     "XMS3": (N, "cp su cs vss", 1, 1),
@@ -65,7 +65,7 @@ if f:
     if num(par, "L") != 43.9 or num(par, "mult") != 1:
         errors.append(f"XR1: L={par.get('L')} mult={par.get('mult')}, expected 43.9 and 1")
 
-for i in range(4):
+for i in range(5):
     f = take(f"C{i + 1}")
     if f:
         if {f[1].lower(), f[2].lower()} != {f"iout{i}", "vss"}:
@@ -74,5 +74,5 @@ for i in range(4):
             errors.append(f"C{i + 1}: value {f[3]}, expected 5p")
 
 errors += [f"{n}: not part of the circuit" for n in found]
-print("\n".join(errors) if errors else "OK: all 16 devices match the simulated circuit")
+print("\n".join(errors) if errors else "OK: all 18 devices match the circuit (five outputs)")
 sys.exit(1 if errors else 0)

@@ -257,3 +257,32 @@ L=43.9
 model=res_xhigh_po_1p41
 spiceprefix=X
 mult=1}
+C {sky130_fd_pr/pfet3_01v8_lvt.sym} 620 60 0 0 {name=M3e
+W=32
+L=2
+body=vdd
+nf=1
+mult=1
+ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
+pd="expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')"
+as="expr('int((@nf + 2)/2) * @W / @nf * 0.29')"
+ps="expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')"
+nrd="expr('0.29 / @W ')" nrs="expr('0.29 / @W ')"
+sa=0 sb=0 sd=0
+model=pfet_01v8_lvt
+spiceprefix=X
+}
+C {lab_pin.sym} 640 30 0 1 {name=p55 sig_type=std_logic lab=vdd}
+C {lab_pin.sym} 600 60 0 0 {name=p56 sig_type=std_logic lab=cp}
+C {lab_pin.sym} 640 90 0 0 {name=p57 sig_type=std_logic lab=iout4
+}
+C {capa.sym} 480 300 0 0 {name=C5
+m=1
+value=5p
+footprint=1206
+device="ceramic capacitor"}
+C {lab_pin.sym} 480 270 0 0 {name=p58 sig_type=std_logic lab=iout4
+}
+C {lab_pin.sym} 480 330 0 0 {name=p59 sig_type=std_logic lab=vss}
+C {iopin.sym} 350 -110 0 0 {name=p60 lab=iout4
+}
