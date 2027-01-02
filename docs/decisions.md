@@ -222,7 +222,7 @@ verification log. Last full update: 2026-12-06.
 - Outputs: DECIDED, four separate pins (section 3). The digital block (SPI) only sets trim, range, Q select and output enables.
 - Fixed Q = 1 versus the 2-bit Q select: the op-amp Q error is predictable and mismatch gives sigma(Q) of only 0.3-0.7 %, so no Q trim is needed; a Q select is purely a feature choice.
 - Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
-- Bias generator DECIDED (section 12). Open: the common-mode (VCM) buffer design. From the PSRR results (section 7) VCM should be a
+- Bias generator DECIDED (section 12). VCM buffer decided and drawn (section 14). From the PSRR results (section 7) VCM should be a
   quiet reference through a buffer, not an unfiltered supply divider.
 - Noise target and op-amp input-pair sizing: DECIDED for now, no change. The measured SNR is 60-70 dB (about 10 dB worse than the
   resistor floor); all four pairs at w1=24 would add about 2 dB but cost about 16 mV of M1 margin at the summer in the worst corner.
@@ -313,3 +313,42 @@ sandbox; the user's machine reproduced 2 points exactly.
 ### Not yet done
 Schematic; four outputs; op-amp AC, range, PSRR and noise with the real generator; generator noise;
 mirror mismatch (Monte Carlo); MIM model for the 5 pF.
+
+## 13. xschem schematics (Jan 2027; netlists verified on the user's machine)
+
+| File (analog/xschem) | Contents | Checked with |
+|---|---|---|
+| bias_gen.sch | section 12 circuit, now FIVE outputs iout0-iout4, each with an ideal 5 pF | check_bias_gen.py (18 devices), run_check_sim.py |
+| opamp2.sch | two-stage op-amp; the ideal 10 uA source is gone, M8's gate is pin ib | check_opamp2.py (23 devices), run_check_opamp2.py |
+| khn_top.sch | XB (bias_gen), X0-X3 (filter op-amps, no R or C yet), X4 (VCM buffer) | run_check_top.py |
+
+Results: op-amp from the schematic with ideal 10 uA: 76.55 dB, 7.264 MHz, 70.80 deg (tt, 27 C, 1.8 V).
+Top level: bias 9.501 / 8.554 / 9.391 uA and VCM 0.8901 / 0.8901 / 0.8902 V at tt 27 C 1.8 V /
+sf -40 C 1.62 V / ff 125 C 1.98 V. Generator-fed op-amps match an ideal-fed copy (PSRR within 0.1 dB, phase
+margin within 0.3 deg). All start from the dead state at sf -40 C 1.62 V. The schematic netlists include
+junction capacitances, which raise the bias ripple peak (up to about 18 % per volt).
+
+## 14. VCM and its buffer (Jan 2027)
+
+### Decided
+- VCM = 0.89 V (was 0.9 V in all earlier tests), from an EXTERNAL pin vref with an off-chip capacitor.
+  Cost: the chip depends on an outside voltage. A bandgap could drive the same buffer input later.
+- Buffer = opamp2 as follower, fed by the fifth generator output. No capacitor on the VCM node.
+
+### Why
+- Window (analog/sim/vcm/run_vcm_window.py, 0.5 Vpp, outputs VCM +/- 0.5 V): about 0.866-0.911 V at a
+  1.62 V supply (M5 below, M1 above); 0.9 V has 7 mV left on the upper side. VDD/2 fails at 1.62 V.
+  Current x resistor was rejected on an estimate (about +/-10 %), not simulated. 45 points were run in
+  Claude's sandbox; the user's 9 key points matched.
+- Load on VCM in the filter is under 1 uA peak (three gates and one 100 k resistor).
+
+### Buffer results (run_vcm_buffer.py, 9 points, user's machine matches)
+- Phase margin 87.8 / 72.2 / 60.8 / 43.4 / 32.3 deg with 0 / 10 / 20 / 50 / 100 pF: keep VCM under 20 pF.
+- In the c2 filter: VCM ripple <= 0.036 mV per V of input; BP gain change 0.0002 dB.
+- Supply rejection to LP, worst point: 45.1 dB against 50.2 dB with a perfect VCM (1 kHz), 34.4 against
+  39.0 dB (20 kHz). Ideal 9.5 uA bias in this test.
+- Offset: op-amp sigma 3.4 mV (earlier Monte Carlo) fits inside the window.
+
+### Not done
+Generator noise, mirror mismatch, MIM model for the 5 pF, filter-level PSRR and noise with the real bias,
+simulation from inside xschem (blocked by the expr() problem), input protection or filtering of vref.

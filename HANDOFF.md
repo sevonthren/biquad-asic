@@ -96,7 +96,9 @@ biquad-asic/
                 tb_biquad_psrr.cir, run_psrr_biquad.sh  (uses ../opamp/analyze_psrr.py)  (ran, Dec 2026)
                 tb_biquad_noise.cir, run_noise.sh, analyze_noise.py, predict_noise.py, compare_noise.py  (ran, Dec 2026)
       bias/     run_bias_sens.py, run_bias_gen.py, run_bias_startup.py, run_bias_cap.py + results_*.csv  (ran, Dec 2026)
-    xschem/, mag/, macro/      empty so far (no schematics drawn yet)
+      vcm/      run_vcm_window.py, run_vcm_buffer.py  (ran, Jan 2027)
+    xschem/     bias_gen, opamp2, khn_top (.sch/.sym), xschemrc, check_*.py, run_check_*.py (ran, Jan 2027)
+    mag/, macro/               empty so far
   rtl/                         empty (SPI block not written)
   flow/                        empty (LanEx config/overlay to be copied here, no absolute paths)
   test-macro/                  the dummy_macro project (see below)
@@ -365,7 +367,7 @@ at the typical corner only.
    with FFT, THD versus supply (section 7).
 2. PSRR and noise (including the op-amp noise breakdown and the sizing study) DONE (Dec 2026, section 7). Monte Carlo of the offsets and the resistor and capacitor
    mismatch (model level) DONE (Dec 2026, section 7). Still open: the offsets at other corners and an optional circuit-level ngspice check of the resistor mismatch.
-3. Bias generator explored and decided (section 13; docs/decisions.md section 12): draw, connect, re-test. Then the VCM buffer. Rebuild M5/M7/M8 from
+3. Bias generator and VCM buffer: done, drawn and checked (docs/decisions.md sections 12-14). Next: the filter's R and C (section 13). Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
 4. Draw op-amp and biquad in **xschem** (nothing drawn yet; all netlists are hand-written). The
    user wants to learn the xschem flow.
@@ -519,24 +521,32 @@ offsets everywhere (one scenario is 3-4 standard errors off, unexplained); guess
 
 ## 13. Immediate next step
 
-The bias generator was explored in ngspice and decided: Vgs/R source with start-up, 9.5 uA nominal, no
-trim, four current outputs, 5 pF on each. Netlist, sizes, results and untested items are in
-`docs/decisions.md` section 12. Do not re-derive them.
+Done and verified on the user's machine: bias generator, op-amp and VCM buffer drawn in xschem and connected
+in khn_top.sch (docs/decisions.md sections 12-14). VCM = 0.89 V from an external vref pin.
 
-Next, in order:
-1. Draw the generator (with four outputs) and the op-amp in xschem. This is the first schematic work.
-   Export the netlist and check it against results_bias_startup.csv and the op-amp numbers (tt/27 C/1.8 V:
-   76.5 dB, 7.3 MHz, 71 deg).
-2. opamp_2stage.spice has its ideal `Ibias` inside the subcircuit: it needs a bias-current pin (or `ib=0`
-   plus access to node nb) before the generator can drive M8.
-3. Rerun op-amp AC and range, then biquad PSRR and noise with the real generator.
-4. VCM buffer (quiet reference through a buffer, section 7).
+Next: add the filter's resistors and capacitors around X0-X3 in khn_top.sch.
+1. Stage 1: IDEAL parts, case c2 (f0 20 kHz, Q 2), 10 resistors and 2 capacitors, as in
+   analog/sim/biquad_opamp/tb_biquad_psrr.cir: Rin, Rlp, Rfb 100k into the summer's - node; Rqa 500k
+   (bp to summer +), Rqb 100k (summer + to vcm); integrators 795.77k and 10p; notch summer Rn1, Rn2,
+   Rnf 100k. Give a parts table and a checker, then compare with the Python model.
+2. Stage 2: PDK resistors and MIM capacitors, then trim and range switches for the SPI block.
+Then filter-level PSRR, noise and large-signal tests with VCM = 0.89 V and the real bias.
 
-Sandbox note: ngspice 42 installs with apt, and the models clone from
-github.com/efabless/skywater-pdk-libs-sky130_fd_pr (library models/sky130.lib.spice; set SKY130_LIB). Nominal
-and corner results matched the user's install. Its `_1p41` and generic xhigh resistors behave as the user's do
-at tt and hh. A launch takes about 12 s there and about 135 s or more on the user's machine.
-Keep loop-gain copies with 1 GH inductors out of transient netlists (the run never finishes).
+### Traps met while drawing (Dec 2026 - Jan 2027)
+- xschem 3.4.4 leaves the sky130 symbols' `expr(...)` junction formulas unevaluated and ngspice cannot
+  read them. run_check_sim.junctions() rewrites them. Simulating from inside xschem is still unsolved.
+- Generated symbols have whatever pin order the schematic gives: match pins by NAME from the .subckt line.
+- Block instance names must start with X. A symbol that gains a pin can shift its other pins off their labels.
+- Standard PMOS is used as the 3-terminal symbol with property body=vdd. `M6[9:0]` makes 10 copies.
+- ngspice's default solver gave wrong loop gains on a large netlist: use `.option klu`. Do not use 1 GH /
+  1 GF test parts (1 MH / 1 kF worked), and keep loop-gain copies out of transient netlists.
+- With the user: attach every file you mention and put the full commands in the same reply. Browsers rename
+  repeat downloads "name (1).py": copy the newest with `ls -t .../name*.py | head -1`.
+
+Sandbox note: ngspice 42 and xschem 3.4.4 install with apt; models clone from
+github.com/efabless/skywater-pdk-libs-sky130_fd_pr (models/sky130.lib.spice; set SKY130_LIB) and symbols from
+github.com/StefanSchippers/xschem_sky130. Nominal and corner results matched the user's install. A launch takes
+about 12 s there and about 135 s on the user's machine.
 
 ## 14. Opening message for the new chat (paste this)
 
@@ -546,4 +556,4 @@ Keep loop-gain copies with 1 GH inductors out of transient netlists (the run nev
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests, the large-signal biquad tests, the supply-rejection (PSRR) tests, the noise tests
 > and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The resistor and capacitor mismatch (f0 and Q spread, model level) is also done. The small-resistor
-> width is decided (all eight at 1.41 um). The bias generator is explored and decided in ngspice; the next step is drawing it in xschem, then the VCM buffer (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
+> width is decided (all eight at 1.41 um). The bias generator, op-amp and VCM buffer are drawn in xschem and checked; the next step is the filter's resistors and capacitors (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
