@@ -369,8 +369,8 @@ at the typical corner only.
    mismatch (model level) DONE (Dec 2026, section 7). Still open: the offsets at other corners and an optional circuit-level ngspice check of the resistor mismatch.
 3. Bias generator and VCM buffer: done, drawn and checked (docs/decisions.md sections 12-14). Next: the filter's R and C (section 13). Rebuild M5/M7/M8 from
    identical unit transistors (simulated mirror ratio was 17x, not 13x).
-4. Draw op-amp and biquad in **xschem** (nothing drawn yet; all netlists are hand-written). The
-   user wants to learn the xschem flow.
+4. Draw op-amp and biquad in **xschem**: DONE with ideal R and C (Jan 2027, docs/decisions.md sections
+   13 and 15).
 5. Biquad with trim banks and switches; corners and Monte Carlo of the full filter.
 6. Layout in Magic (the macro workflow is proven), DRC, LVS, extraction, post-layout simulation.
 7. SPI block in RTL, cocotb tests, hardening and integration in LanEx (analog macro + digital).
@@ -494,7 +494,7 @@ offsets everywhere (one scenario is 3-4 standard errors off, unexplained); guess
 - Outputs: DECIDED, four separate analog pins (the user briefly considered one muxed output in Dec 2026 and withdrew it). The digital block only sets trim, range, Q select and output enables.
 - Fixed Q = 1 versus a 2-bit Q select (optional; the op-amp's Q error is predictable, and the Monte Carlo mismatch gives sigma(Q) of only 0.3-0.7 % (section 7), so no Q trim is needed; the user was initially confused by "Q select" versus
   "trim"; the explanation was: f0 bits do both calibration and selection, Q select is purely a choice).
-- Trim architecture (capacitor bank vs resistor + capacitor split) and number of bits.
+- Trim architecture and number of bits: being compared against agreed pass marks (docs/decisions.md section 16).
 - Separate analog supply: the LanEx macro power connection assumes the chip's single rail.
 - Output buffer / load assumptions for the real chip.
 - VCM architecture: from the PSRR results it should be a quiet reference through a buffer, not an unfiltered
@@ -524,13 +524,13 @@ offsets everywhere (one scenario is 3-4 standard errors off, unexplained); guess
 Done and verified on the user's machine: bias generator, op-amp and VCM buffer drawn in xschem and connected
 in khn_top.sch (docs/decisions.md sections 12-14). VCM = 0.89 V from an external vref pin.
 
-Next: add the filter's resistors and capacitors around X0-X3 in khn_top.sch.
-1. Stage 1: IDEAL parts, case c2 (f0 20 kHz, Q 2), 10 resistors and 2 capacitors, as in
-   analog/sim/biquad_opamp/tb_biquad_psrr.cir: Rin, Rlp, Rfb 100k into the summer's - node; Rqa 500k
-   (bp to summer +), Rqb 100k (summer + to vcm); integrators 795.77k and 10p; notch summer Rn1, Rn2,
-   Rnf 100k. Give a parts table and a checker, then compare with the Python model.
-2. Stage 2: PDK resistors and MIM capacitors, then trim and range switches for the SPI block.
-Then filter-level PSRR, noise and large-signal tests with VCM = 0.89 V and the real bias.
+Stage 1 (ideal R and C, f0 20 kHz, Q 2) is DONE: analog/xschem/biquad.sch, check_biquad.py
+(docs/decisions.md section 15). khn_top.sch is kept as the verified core without R and C.
+
+Next: stage 2, the tuning scheme (docs/decisions.md section 16). The user agreed the pass marks.
+Step 2 is the next thing to write: ONE switch on its own in ngspice (on-resistance against signal voltage,
+temperature, corner and supply; off leakage). Step 3: options B and C inside the filter. Then PDK resistors
+and MIM capacitors in xschem, then filter-level PSRR, noise and large-signal tests with VCM = 0.89 V.
 
 ### Traps met while drawing (Dec 2026 - Jan 2027)
 - xschem 3.4.4 leaves the sky130 symbols' `expr(...)` junction formulas unevaluated and ngspice cannot
@@ -556,4 +556,4 @@ about 12 s there and about 135 s on the user's machine.
 > at <https://github.com/sevonthren/biquad-asic>. Please read HANDOFF.md fully, then ask me for the output of `git log --oneline`
 > and `git status` before continuing. The op-amp range/swing tests, the large-signal biquad tests, the supply-rejection (PSRR) tests, the noise tests
 > and the Monte Carlo offset tests (op-amp and biquad DC offsets) are done; check `git log` for what is committed. The resistor and capacitor mismatch (f0 and Q spread, model level) is also done. The small-resistor
-> width is decided (all eight at 1.41 um). The bias generator, op-amp and VCM buffer are drawn in xschem and checked; the next step is the filter's resistors and capacitors (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.
+> width is decided (all eight at 1.41 um). The bias generator, op-amp and VCM buffer are drawn in xschem and checked; the filter with ideal R and C is drawn and checked; the next step is the switch test for the tuning scheme (section 13). Keep explaining the reasoning, and tell me clearly when something you give me is untested.

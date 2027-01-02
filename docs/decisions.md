@@ -221,7 +221,7 @@ verification log. Last full update: 2026-12-06.
 
 - Outputs: DECIDED, four separate pins (section 3). The digital block (SPI) only sets trim, range, Q select and output enables.
 - Fixed Q = 1 versus the 2-bit Q select: the op-amp Q error is predictable and mismatch gives sigma(Q) of only 0.3-0.7 %, so no Q trim is needed; a Q select is purely a feature choice.
-- Exact trim architecture (capacitor bank versus resistor + capacitor split) and number of bits.
+- Exact trim architecture and number of bits: pass marks agreed, comparison under way (section 16).
 - Bias generator DECIDED (section 12). VCM buffer decided and drawn (section 14). From the PSRR results (section 7) VCM should be a
   quiet reference through a buffer, not an unfiltered supply divider.
 - Noise target and op-amp input-pair sizing: DECIDED for now, no change. The measured SNR is 60-70 dB (about 10 dB worse than the
@@ -352,3 +352,35 @@ junction capacitances, which raise the bias ripple peak (up to about 18 % per vo
 ### Not done
 Generator noise, mirror mismatch, MIM model for the 5 pF, filter-level PSRR and noise with the real bias,
 simulation from inside xschem (blocked by the expr() problem), input protection or filtering of vref.
+
+## 15. Filter stage 1: ideal R and C (Jan 2027, user's machine)
+
+analog/xschem/biquad.sch: khn_top.sch plus 10 resistors and 2 capacitors, case c2 (f0 20 kHz, Q 2), real
+bias generator and VCM buffer, vref 0.89 V. check_biquad.py checks wiring and AC response.
+
+| Corner | f0 (Hz) | Q | gain LP / HP / notch | BP at f0 | notch output at its dip |
+|---|---|---|---|---|---|
+| tt, 27 C, 1.8 V | 19942 (-0.29 %) | 2.054 (+2.72 %) | 1.000 / 1.011 / 1.000 | 2.054 | 0.0129 |
+| sf, -40 C, 1.62 V | 19941 (-0.30 %) | 2.047 (+2.36 %) | 1.000 / 1.010 / 0.999 | 2.047 | 0.0118 |
+| ss, 125 C, 1.62 V | 19928 (-0.36 %) | 2.066 (+3.28 %) | 1.000 / 1.010 / 0.999 | 2.066 | 0.0165 |
+
+Not yet checked for this schematic: distortion, noise, PSRR, output loads (none were attached).
+
+## 16. Tuning scheme (Jan 2027)
+
+### Pass marks (agreed by the user)
+- f0 reaches every value from 1 to 20 kHz with no gaps, with resistors +/-15 % and capacitors +/-10 %.
+- Steps of 2 % at most.
+- Switches shift f0 only by a small, predictable amount.
+- Distortion little above the present 0.05 % or less.
+- Then smaller area and fewer control bits.
+
+### Step 1, hand estimates (R and C bodies of the two integrators only; no switches or spacing; not simulated)
+| Option | Largest C each | Largest R each | Area |
+|---|---|---|---|
+| A: switched C, fixed R | 261 pF | 0.8 MOhm | about 262,000 um^2 |
+| B: switched R, fixed 10 pF | 10 pF | 21 MOhm | about 19,000 um^2 |
+| C: 4 R ranges (2 bits) + C fine trim (7 bits) | 16 pF | 13 MOhm | about 21,000 um^2 |
+
+A is out on area. B and C are decided by the switches. Expected, not tested: C.
+Integrator resistors 0.69 um wide (section 10); capacitors 2 fF/um^2.
